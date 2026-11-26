@@ -28,6 +28,14 @@ body{
   -webkit-font-smoothing:antialiased;
   -moz-osx-font-smoothing:grayscale;
 }
+
+/* Barras de desplazamiento delgadas y discretas */
+*{scrollbar-width:thin;scrollbar-color:#cdd5d3 transparent}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:#cdd5d3;border-radius:999px}
+::-webkit-scrollbar-thumb:hover{background:#aeb9b7}
+
 h1,h2,h3,h4{margin:0;color:#0f1514;font-family:var(--font-disp);font-weight:700}
 h2{font-size:21px;letter-spacing:-.02em}
 h3{font-size:15px;letter-spacing:-.01em}
@@ -313,8 +321,19 @@ input[type=checkbox]{padding:0;accent-color:var(--az)}
 .lockic{color:var(--mut);margin-left:5px;vertical-align:-2px}
 .msg{color:#b3261e;margin:6px 0;font-size:13px;font-weight:500}
 .msg.ok{color:var(--az)}
-.vacio{text-align:center;color:var(--mut);padding:48px 16px}
-.vacio b{display:block;color:#111;font-size:15px;margin-bottom:4px}
+
+/* Contenedor elegante para bandejas y listas vacías */
+.vacio{
+  text-align:center;
+  color:var(--mut);
+  padding:36px 20px;
+  margin:6px 0;
+  background:#f8fafa;
+  border:1px dashed #d5dddd;
+  border-radius:10px;
+  font-size:13.5px;
+}
+.vacio b{display:block;color:#141b1a;font-family:var(--font-disp);font-size:15px;margin-bottom:4px}
 
 /* ===== Tablas ===== */
 .tabla-w{overflow-x:auto}
@@ -723,3 +742,13 @@ tr.clic:hover,td.clic:hover{background:#f6f8f8}
 .estr{display:flex;gap:0}
 .estr .est5{font-size:26px}
 .estr-t{color:#f5a623;white-space:nowrap;letter-spacing:1px}
+
+/* ===== Modo impresión limpio (Ctrl + P) ===== */
+@media print{
+  body{background:#fff}
+  .shell,.content{height:auto;overflow:visible}
+  .sidenav,.sn-vel,.topbar,.banner,.btn,.dact,.navb,.dots,.side{display:none!important}
+  .content{padding:0}
+  .panel.solo,.card,.kpi,.cal{box-shadow:none;border-color:#ccc}
+  .drive{display:block}
+}
