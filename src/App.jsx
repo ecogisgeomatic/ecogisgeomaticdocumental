@@ -7,6 +7,119 @@ let ACTOR = null
 const registrar = (accion, detalle) => { if (ACTOR) supabase.from('activity').insert({ user_id: ACTOR.id, user_nombre: ACTOR.nombre || ACTOR.email, accion, detalle }).then(() => {}) }
 const SUB_PROYECTO = ['01_Contrato-y-Propuesta', '02_Planeacion', '03_Captura-de-Campo', '04_Procesamiento-y-Analisis', '05_Control-de-Calidad', '06_Entregables', '07_Cierre-y-Evaluacion']
 
+const ESTILOS_ECO = `
+@keyframes ecoFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ecoPop { from { opacity: 0; transform: translateY(8px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes ecoSpin { to { transform: rotate(360deg); } }
+.page, .panel { animation: ecoFade .2s ease-out; }
+.modal { animation: ecoFade .15s ease-out; }
+.dlg { animation: ecoPop .18s ease-out; }
+.eco-spin { display: inline-block; width: 28px; height: 28px; border: 2.5px solid rgba(55,72,69,.18); border-top-color: #2a2aff; border-radius: 50%; animation: ecoSpin .7s linear infinite; flex-shrink: 0; }
+.btn .eco-spin { width: 14px; height: 14px; border-width: 2px; border-color: rgba(255,255,255,.4); border-top-color: #fff; vertical-align: -2px; margin-right: 8px; }
+.cargando-pantalla { min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; color: #374845; font-size: 14px; }
+.cargando-inline { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 36px 16px; color: #374845; font-size: 14px; }
+.login-form .btn:disabled { opacity: .75; cursor: progress; }
+.login-hero .login-sello { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #fff; background: rgba(255,255,255,.1); border: 1px solid rgba(255,255,255,.22); padding: 5px 11px; border-radius: 999px; margin-bottom: 14px; width: fit-content; }
+.login-ind { display: flex; flex-direction: column; gap: 12px; margin-top: 26px; padding-top: 20px; border-top: 1px solid rgba(255,255,255,.14); max-width: 470px; }
+.login-ind-item { display: flex; align-items: flex-start; gap: 12px; font-size: 13px; line-height: 1.35; }
+.login-ind-ic { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 8px; background: rgba(255,255,255,.12); color: #fff; flex-shrink: 0; }
+.login-ind-item b { display: block; font-size: 13px; font-weight: 600; color: #fff; }
+.login-ind-item > div > span { display: block; font-size: 12px; color: #aebdba; margin-top: 1px; }
+.kpi { transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
+button.kpi:hover { transform: translateY(-1px); }
+.kpi-top { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 10px; }
+.kpi .kpi-ic { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 9px; background: rgba(42,42,255,.08); color: #2a2aff; margin-top: 0; flex-shrink: 0; transition: transform .15s ease, background .15s ease; }
+.kpi:hover .kpi-ic { transform: scale(1.06); background: rgba(42,42,255,.14); }
+.dlg.dlg-sm { width: min(460px, 100%); }
+.dlg-marca { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #374845; opacity: .8; margin-bottom: 6px; }
+.dlg-marca.peligro { color: #b3261e; opacity: 1; }
+@media (max-width: 960px) { .login-ind { display: none; } }
+@media (prefers-reduced-motion: reduce) { .page, .panel, .modal, .dlg { animation: none; } .eco-spin { animation-duration: 1.6s; } }
+`
+const EstilosEco = () => <style>{ESTILOS_ECO}</style>
+const Cargando = ({ texto = 'Cargando…', pantalla }) => <div className={pantalla ? 'cargando-pantalla' : 'cargando-inline'} role="status" aria-live="polite"><span className="eco-spin" /><span>{texto}</span></div>
+
+let abrirDialogo = null
+const dlg = {
+  confirmar: opts => new Promise(res => { abrirDialogo ? abrirDialogo({ tipo: 'confirm', ...opts, res }) : res(false) }),
+  pedir: opts => new Promise(res => { abrirDialogo ? abrirDialogo({ tipo: 'prompt', ...opts, res }) : res(null) }),
+  form: opts => new Promise(res => { abrirDialogo ? abrirDialogo({ tipo: 'form', ...opts, res }) : res(null) })
+}
+const pedirProyecto = () => dlg.form({ titulo: 'Nuevo proyecto', mensaje: 'Se creará la carpeta del proyecto con su estructura estándar.', icono: 'briefcase', confirmarTexto: 'Crear proyecto', campos: [{ k: 'cliente', etiqueta: 'Cliente', placeholder: 'ej. Alcaldia Valledupar', requerido: true }, { k: 'nombre', etiqueta: 'Nombre corto del proyecto', placeholder: 'ej. Catastro Rural', requerido: true }] })
+
+function DialogoHost() {
+  const [d, setD] = useState(null), [val, setVal] = useState(''), [vals, setVals] = useState({}), [err, setErr] = useState('')
+  const inpRef = useRef(), okRef = useRef(), noRef = useRef(), actual = useRef(null)
+  const cerrar = useCallback(r => { const cur = actual.current; if (!cur) return; actual.current = null; setD(null); cur.res(r) }, [])
+  useEffect(() => {
+    abrirDialogo = cfg => {
+      if (actual.current) actual.current.res(actual.current.tipo === 'confirm' ? false : null)
+      actual.current = cfg; setErr('')
+      if (cfg.tipo === 'prompt') setVal(cfg.valorInicial ?? '')
+      if (cfg.tipo === 'form') setVals(Object.fromEntries((cfg.campos || []).map(c => [c.k, c.valorInicial ?? ''])))
+      setD(cfg)
+    }
+    return () => { abrirDialogo = null }
+  }, [])
+  useEffect(() => {
+    if (!d) return
+    const t = setTimeout(() => {
+      const el = inpRef.current
+      if (el) {
+        el.focus()
+        if (d.seleccionarNombre && el.value) { const dot = el.value.lastIndexOf('.'); el.setSelectionRange(0, dot > 0 ? dot : el.value.length) } else if (el.select) el.select()
+      } else (d.peligro ? noRef.current : okRef.current)?.focus()
+    }, 20)
+    const onKey = e => { if (e.key === 'Escape') { e.stopPropagation(); cerrar(d.tipo === 'confirm' ? false : null) } }
+    window.addEventListener('keydown', onKey)
+    return () => { clearTimeout(t); window.removeEventListener('keydown', onKey) }
+  }, [d, cerrar])
+  if (!d) return null
+  const cancelar = () => cerrar(d.tipo === 'confirm' ? false : null)
+  const aceptar = e => {
+    e?.preventDefault()
+    if (d.tipo === 'confirm') return cerrar(true)
+    if (d.tipo === 'prompt') {
+      if (d.requerido && !val.trim()) return setErr(d.mensajeError || 'Este campo es obligatorio.')
+      return cerrar(val)
+    }
+    for (const c of d.campos || []) if (c.requerido && !(vals[c.k] || '').trim()) return setErr(`El campo "${c.etiqueta}" es obligatorio.`)
+    cerrar(vals)
+  }
+  return (
+    <div className="modal" style={{ zIndex: 1200 }} onClick={e => { e.stopPropagation(); cancelar() }}>
+      <form className="dlg dlg-sm" role="dialog" aria-modal="true" aria-labelledby="dlg-tit" onClick={e => e.stopPropagation()} onSubmit={aceptar} noValidate>
+        <div className={'dlg-marca' + (d.peligro ? ' peligro' : '')}><Ico n={d.icono || (d.peligro ? 'shield' : 'briefcase')} size={13} /> Ecogis Geomatic</div>
+        <h3 id="dlg-tit">{d.titulo}</h3>
+        {d.mensaje && <p className="muted" style={{ marginTop: 4 }}>{d.mensaje}</p>}
+        {d.tipo === 'prompt' && (
+          <label className="et" style={{ marginTop: 12 }}>
+            {d.etiqueta}
+            {d.multilinea
+              ? <textarea ref={inpRef} rows={3} placeholder={d.placeholder || ''} value={val} onChange={e => { setVal(e.target.value); setErr('') }} onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) aceptar(e) }} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }} />
+              : <input ref={inpRef} placeholder={d.placeholder || ''} value={val} onChange={e => { setVal(e.target.value); setErr('') }} />}
+          </label>
+        )}
+        {d.tipo === 'form' && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+            {(d.campos || []).map((c, i) => (
+              <label key={c.k} className="et" style={{ margin: 0 }}>
+                {c.etiqueta}
+                <input ref={i === 0 ? inpRef : undefined} placeholder={c.placeholder || ''} value={vals[c.k] || ''} onChange={e => { setVals({ ...vals, [c.k]: e.target.value }); setErr('') }} />
+              </label>
+            ))}
+          </div>
+        )}
+        {err && <p className="msg">{err}</p>}
+        <div className="dact">
+          <button type="button" ref={noRef} className="btn ghost" onClick={cancelar}>{d.cancelarTexto || 'Cancelar'}</button>
+          <button type="submit" ref={okRef} className={d.peligro ? 'chip no' : 'btn'} style={d.peligro ? { padding: '9px 16px', fontSize: 14 } : undefined}>{d.confirmarTexto || 'Aceptar'}</button>
+        </div>
+      </form>
+    </div>
+  )
+}
+
 const TIPOS = ['Contrato', 'Informe técnico', 'Hoja de vida', 'Cartografía / SIG', 'Plano / CAD', 'Hoja de cálculo', 'Presentación', 'Imagen', 'Facturación', 'Legal', 'Otro']
 const COLORES = ['#374845', '#2a2aff', '#00cdff', '#e53935', '#fb8c00', '#43a047', '#8e24aa', '#6d4c41']
 const COL = { pdf: '#e53935', doc: '#2a2aff', docx: '#2a2aff', xls: '#2e7d32', xlsx: '#2e7d32', csv: '#2e7d32', ppt: '#fb8c00', pptx: '#fb8c00', dwg: '#6d4c41', dxf: '#6d4c41', shp: '#8e24aa', kml: '#8e24aa', kmz: '#8e24aa', geojson: '#8e24aa', tif: '#00a6cc', tiff: '#00a6cc', jpg: '#c2185b', jpeg: '#c2185b', png: '#c2185b', zip: '#546e7a' }
@@ -40,7 +153,9 @@ const subirGrande = async (file, path, onProg) => {
   const ref = new URL(import.meta.env.VITE_SUPABASE_URL).hostname.split('.')[0]
   return new Promise(resolve => {
     const up = new window.tus.Upload(file, {
-      endpoint: `https://${ref}.storage.supabase.co/storage/v1/upload/resumable`, retryDelays: [0, 3000, 5000, 10000, 20000], headers: { authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, 'x-upsert': 'false' },
+      endpoint: `https://${ref}.storage.supabase.co/storage/v1/upload/resumable`,
+      retryDelays: [0, 3000, 5000, 10000, 20000],
+      headers: { authorization: `Bearer ${session.access_token}`, apikey: import.meta.env.VITE_SUPABASE_ANON_KEY, 'x-upsert': 'false' },
       uploadDataDuringCreation: true, removeFingerprintOnSuccess: true, chunkSize: 6 * 1024 * 1024,
       metadata: { bucketName: 'documentos', objectName: path, contentType: file.type || 'application/octet-stream', cacheControl: 3600 },
       onError: e => resolve({ message: 'No se pudo subir (' + (e.message || e) + '). Revisa el límite de tamaño de tu plan en Supabase.' }),
@@ -54,7 +169,74 @@ const crearProyectoCompleto = async (padreId, hermanos, perfil, cliente, nombre)
   const anio = new Date().getFullYear()
   const nums = hermanos.filter(n => n.startsWith(anio + '-')).map(n => parseInt(n.slice(5, 8)) || 0)
   const cod = `${anio}-${String(Math.max(0, ...nums) + 1).padStart(3, '0')}`
-  const { data, error } = await supabase.from('folders').insert({ nombre: `${cod}_${limpio(cliente)}_${limpio(nombre)}`, parent_id: padreId, color: '#2a2aff', created_by: perfil.id }).select().single() if (error) return { error } await supabase.from('folders').insert(SUB_PROYECTO.map(n => ({ nombre: n, parent_id: data.id, color: '#2a2aff', created_by: perfil.id }))) const { data: proyecto } = await supabase.from('proyectos').insert({ folder_id: data.id, codigo: cod, nombre: nombre.trim(), cliente: cliente.trim(), created_by: perfil.id }).select().single() registrar('Creó proyecto', `${cod} ${nombre.trim()}`) return { data, proyecto } } const hoyStr = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) } const GRUPOS = [ { t: 'Gestión', items: [['proy', 'Proyectos'], ['tareas', 'Tareas y cronograma'], ['equipos', 'Equipos y reservas'], ['firmas', 'Firmas electrónicas'], ['ind', 'Indicadores']] }, { t: 'Comercial', items: [['opor', 'Oportunidades'], ['hab', 'Documentos habilitantes'], ['pqrs', 'PQRS (posventa)']] } ] const EST_T = { pendiente: 'Pendiente', en_curso: 'En curso', hecha: 'Hecha', bloqueada: 'Bloqueada' } const EST_O = { identificada: 'Identificada', evaluando: 'Evaluando', preparando: 'Preparando propuesta', presentada: 'Presentada', adjudicada: 'Adjudicada', perdida: 'Perdida', descartada: 'Descartada' } const MODALIDADES = ['Licitación pública', 'Selección abreviada', 'Concurso de méritos', 'Contratación directa', 'Mínima cuantía', 'Cotización privada', 'Otra'] const CAT_H = ['Jurídico', 'Financiero', 'Técnico', 'Experiencia', 'Otro'] const ESTA = { pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado', cancelado: 'Cancelado' } const useUsuarios = () => { const [us, setUs] = useState([]); useEffect(() => { supabase.from('profiles').select('id,nombre,email').eq('activo', true).order('nombre').then(({ data }) => setUs(data \vert{}\vert{} [])) }, []); return us } const nom = (us, id) => { const u = us.find(x => x.id === id); return u ? (u.nombre \vert{}\vert{} u.email) : '' } const vacioNull = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === '' ? null : v])) const plata = v => (v == null ? '—' : '$ ' + Number(v).toLocaleString('es-CO')) const sha256 = async buf => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('') const EST_Q = { recibida: 'Recibida', en_tramite: 'En trámite', respondida: 'Respondida', cerrada: 'Cerrada' } const TIPO_Q = { peticion: 'Petición', queja: 'Queja', reclamo: 'Reclamo', sugerencia: 'Sugerencia' } const pin6 = () => String(Math.floor(100000 + Math.random() * 900000)) const wa = t => 'https://wa.me/?text=' + encodeURIComponent(t) const PERFIL_KEY = 'geoteca_perfil', CAT_KEY = 'geoteca_cat' const leerJSON = k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } } const leerCat = () => leerJSON(CAT_KEY) \vert{}\vert{} { proyectos: [], equipos: [] } const refrescarCat = async () => { if (!navigator.onLine) return leerCat() try { const { data: p } = await supabase.from('proyectos').select('id,codigo,nombre,cliente,folder_id,estado').neq('estado', 'cerrado').order('codigo', { ascending: false }) const { data: e } = await supabase.from('equipos').select('id,codigo,nombre,tipo').eq('estado', 'operativo').order('codigo') if (p && e) localStorage.setItem(CAT_KEY, JSON.stringify({ proyectos: p, equipos: e })) } catch { /* sin conexión: se usa lo guardado */ } return leerCat() } const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16))) const abrirIDB = () => new Promise((ok, no) => { const r = indexedDB.open('geoteca', 1); r.onupgradeneeded = () => r.result.createObjectStore('reportes', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) }) const idbTodos = async () => { const db = await abrirIDB(); return new Promise((ok, no) => { const q = db.transaction('reportes').objectStore('reportes').getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) }) } const idbPoner = async r => { const db = await abrirIDB(); return new Promise((ok, no) => { const t = db.transaction('reportes', 'readwrite'); t.objectStore('reportes').put(r); t.oncomplete = ok; t.onerror = () => no(t.error) }) } const idbBorrar = async id => { const db = await abrirIDB(); return new Promise((ok, no) => { const t = db.transaction('reportes', 'readwrite'); t.objectStore('reportes').delete(id); t.oncomplete = ok; t.onerror = () => no(t.error) }) } const avisarReportes = () => window.dispatchEvent(new Event('geoteca-reportes')) const comprimir = (file, max = 1600) => new Promise(ok => { const img = new Image() img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => ok(b \vert{}\vert{} file), 'image/jpeg', 0.8); URL.revokeObjectURL(img.src) } img.onerror = () => ok(file); img.src = URL.createObjectURL(file) }) const ubicar = (espera = 15000) => new Promise(ok => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), prec: Math.round(p.coords.accuracy) }), () => ok(null), { enableHighAccuracy: true, timeout: espera, maximumAge: 60000 }) : ok(null)) const CHK_SEG = ['Elementos de protección personal completos', 'Botiquín de primeros auxilios', 'Comunicación disponible (celular o radio) y punto de contacto informado', 'Plan de emergencia conocido por el equipo', 'Riesgos evaluados (terreno, clima, orden público, fauna)', 'Salida reportada al jefe inmediato'] const CHK_DRON = ['Piloto con licencia o certificación vigente según la normativa aeronáutica', 'Zona y espacio aéreo sin restricciones verificados', 'Clima y viento aptos para el vuelo', 'Baterías cargadas y equipo revisado (hélices, GPS, control)', 'Plan de vuelo y zona de seguridad definidos', 'Personal ajeno alejado de la zona de operación'] const CLIMAS = ['Despejado', 'Nublado', 'Lluvia', 'Viento fuerte', 'Calor extremo']  const pdfBuilder = async () => { await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', 'PDFLib') const { PDFDocument, StandardFonts, rgb } = window.PDFLib const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold) const W = 595, H = 842, m = 50, c = rgb(0.22, 0.28, 0.27), az = rgb(0.16, 0.16, 1), st = { page: pdf.addPage([W, H]), y: H - 60 } const nueva = () => { st.page = pdf.addPage([W, H]); st.y = H - 60 } const limpio = x => String(x ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?') const lineas = (txt, f, size, ancho) => { const out = []; for (const par of txt.split('\n')) { let l = ''; for (const w of par.split(' ')) { const t2 = l ? l + ' ' + w : w; if (f.widthOfTextAtSize(t2, size) > ancho && l) { out.push(l); l = w } else l = t2 } out.push(l) } return out } const t = (txt, o = {}) => { const f = o.bold ? bold : font, size = o.size \vert{}\vert{} 10; for (const ln of lineas(limpio(txt), f, size, W - 2 * m - (o.x \vert{}\vert{} 0))) { if (st.y < 60) nueva(); st.page.drawText(ln, { x: m + (o.x \vert{}\vert{} 0), y: st.y, size, font: f, color: o.color \vert{}\vert{} c }); st.y -= size + 4 } st.y -= o.dy ?? 2 } const h = txt => { st.y -= 8; t(txt, { bold: true, size: 12, color: az, dy: 4 }) } return { pdf, st, t, h, nueva, m, rgb, font, c, limpio } } const altaDoc = async ({ carpeta, prefijo, blob, nombre, tipo, categoria, uid, unombre, extra = {} }) => { const path = `${carpeta || 'raiz'}/${prefijo}-${nombre.replace(/[^\w.\-]/g, '_')}`
+  const { data, error } = await supabase.from('folders').insert({ nombre: `${cod}_${limpio(cliente)}_${limpio(nombre)}`, parent_id: padreId, color: '#2a2aff', created_by: perfil.id }).select().single()
+  if (error) return { error }
+  await supabase.from('folders').insert(SUB_PROYECTO.map(n => ({ nombre: n, parent_id: data.id, color: '#2a2aff', created_by: perfil.id })))
+  const { data: proyecto } = await supabase.from('proyectos').insert({ folder_id: data.id, codigo: cod, nombre: nombre.trim(), cliente: cliente.trim(), created_by: perfil.id }).select().single()
+  registrar('Creó proyecto', `${cod} ${nombre.trim()}`)
+  return { data, proyecto }
+}
+const hoyStr = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
+const GRUPOS = [
+  { t: 'Gestión', items: [['proy', 'Proyectos'], ['tareas', 'Tareas y cronograma'], ['equipos', 'Equipos y reservas'], ['firmas', 'Firmas electrónicas'], ['ind', 'Indicadores']] },
+  { t: 'Comercial', items: [['opor', 'Oportunidades'], ['hab', 'Documentos habilitantes'], ['pqrs', 'PQRS (posventa)']] }
+]
+const EST_T = { pendiente: 'Pendiente', en_curso: 'En curso', hecha: 'Hecha', bloqueada: 'Bloqueada' }
+const EST_O = { identificada: 'Identificada', evaluando: 'Evaluando', preparando: 'Preparando propuesta', presentada: 'Presentada', adjudicada: 'Adjudicada', perdida: 'Perdida', descartada: 'Descartada' }
+const MODALIDADES = ['Licitación pública', 'Selección abreviada', 'Concurso de méritos', 'Contratación directa', 'Mínima cuantía', 'Cotización privada', 'Otra']
+const CAT_H = ['Jurídico', 'Financiero', 'Técnico', 'Experiencia', 'Otro']
+const ESTA = { pendiente: 'Pendiente', aprobado: 'Aprobado', rechazado: 'Rechazado', cancelado: 'Cancelado' }
+const useUsuarios = () => { const [us, setUs] = useState([]); useEffect(() => { supabase.from('profiles').select('id,nombre,email').eq('activo', true).order('nombre').then(({ data }) => setUs(data || [])) }, []); return us }
+const nom = (us, id) => { const u = us.find(x => x.id === id); return u ? (u.nombre || u.email) : '' }
+const vacioNull = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === '' ? null : v]))
+const plata = v => (v == null ? '—' : '$ ' + Number(v).toLocaleString('es-CO'))
+const sha256 = async buf => [...new Uint8Array(await crypto.subtle.digest('SHA-256', buf))].map(b => b.toString(16).padStart(2, '0')).join('')
+const EST_Q = { recibida: 'Recibida', en_tramite: 'En trámite', respondida: 'Respondida', cerrada: 'Cerrada' }
+const TIPO_Q = { peticion: 'Petición', queja: 'Queja', reclamo: 'Reclamo', sugerencia: 'Sugerencia' }
+const pin6 = () => String(Math.floor(100000 + Math.random() * 900000))
+const wa = t => 'https://wa.me/?text=' + encodeURIComponent(t)
+const PERFIL_KEY = 'geoteca_perfil', CAT_KEY = 'geoteca_cat'
+const leerJSON = k => { try { return JSON.parse(localStorage.getItem(k)) } catch { return null } }
+const leerCat = () => leerJSON(CAT_KEY) || { proyectos: [], equipos: [] }
+const refrescarCat = async () => {
+  if (!navigator.onLine) return leerCat()
+  try {
+    const { data: p } = await supabase.from('proyectos').select('id,codigo,nombre,cliente,folder_id,estado').neq('estado', 'cerrado').order('codigo', { ascending: false })
+    const { data: e } = await supabase.from('equipos').select('id,codigo,nombre,tipo').eq('estado', 'operativo').order('codigo')
+    if (p && e) localStorage.setItem(CAT_KEY, JSON.stringify({ proyectos: p, equipos: e }))
+  } catch { /* sin conexión: se usa lo guardado */ }
+  return leerCat()
+}
+const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, c => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)))
+const abrirIDB = () => new Promise((ok, no) => { const r = indexedDB.open('geoteca', 1); r.onupgradeneeded = () => r.result.createObjectStore('reportes', { keyPath: 'id' }); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
+const idbTodos = async () => { const db = await abrirIDB(); return new Promise((ok, no) => { const q = db.transaction('reportes').objectStore('reportes').getAll(); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error) }) }
+const idbPoner = async r => { const db = await abrirIDB(); return new Promise((ok, no) => { const t = db.transaction('reportes', 'readwrite'); t.objectStore('reportes').put(r); t.oncomplete = ok; t.onerror = () => no(t.error) }) }
+const idbBorrar = async id => { const db = await abrirIDB(); return new Promise((ok, no) => { const t = db.transaction('reportes', 'readwrite'); t.objectStore('reportes').delete(id); t.oncomplete = ok; t.onerror = () => no(t.error) }) }
+const avisarReportes = () => window.dispatchEvent(new Event('geoteca-reportes'))
+const comprimir = (file, max = 1600) => new Promise(ok => {
+  const img = new Image()
+  img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)), c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => ok(b || file), 'image/jpeg', 0.8); URL.revokeObjectURL(img.src) }
+  img.onerror = () => ok(file); img.src = URL.createObjectURL(file)
+})
+const ubicar = (espera = 15000) => new Promise(ok => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok({ lat: +p.coords.latitude.toFixed(6), lng: +p.coords.longitude.toFixed(6), prec: Math.round(p.coords.accuracy) }), () => ok(null), { enableHighAccuracy: true, timeout: espera, maximumAge: 60000 }) : ok(null))
+const CHK_SEG = ['Elementos de protección personal completos', 'Botiquín de primeros auxilios', 'Comunicación disponible (celular o radio) y punto de contacto informado', 'Plan de emergencia conocido por el equipo', 'Riesgos evaluados (terreno, clima, orden público, fauna)', 'Salida reportada al jefe inmediato']
+const CHK_DRON = ['Piloto con licencia o certificación vigente según la normativa aeronáutica', 'Zona y espacio aéreo sin restricciones verificados', 'Clima y viento aptos para el vuelo', 'Baterías cargadas y equipo revisado (hélices, GPS, control)', 'Plan de vuelo y zona de seguridad definidos', 'Personal ajeno alejado de la zona de operación']
+const CLIMAS = ['Despejado', 'Nublado', 'Lluvia', 'Viento fuerte', 'Calor extremo']
+
+const pdfBuilder = async () => {
+  await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', 'PDFLib')
+  const { PDFDocument, StandardFonts, rgb } = window.PDFLib
+  const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+  const W = 595, H = 842, m = 50, c = rgb(0.22, 0.28, 0.27), az = rgb(0.16, 0.16, 1), st = { page: pdf.addPage([W, H]), y: H - 60 }
+  const nueva = () => { st.page = pdf.addPage([W, H]); st.y = H - 60 }
+  const limpio = x => String(x ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?')
+  const lineas = (txt, f, size, ancho) => { const out = []; for (const par of txt.split('\n')) { let l = ''; for (const w of par.split(' ')) { const t2 = l ? l + ' ' + w : w; if (f.widthOfTextAtSize(t2, size) > ancho && l) { out.push(l); l = w } else l = t2 } out.push(l) } return out }
+  const t = (txt, o = {}) => { const f = o.bold ? bold : font, size = o.size || 10; for (const ln of lineas(limpio(txt), f, size, W - 2 * m - (o.x || 0))) { if (st.y < 60) nueva(); st.page.drawText(ln, { x: m + (o.x || 0), y: st.y, size, font: f, color: o.color || c }); st.y -= size + 4 } st.y -= o.dy ?? 2 }
+  const h = txt => { st.y -= 8; t(txt, { bold: true, size: 12, color: az, dy: 4 }) }
+  return { pdf, st, t, h, nueva, m, rgb, font, c, limpio }
+}
+const altaDoc = async ({ carpeta, prefijo, blob, nombre, tipo, categoria, uid, unombre, extra = {} }) => {
+  const path = `${carpeta || 'raiz'}/${prefijo}-${nombre.replace(/[^\w.\-]/g, '_')}`
   const up = await supabase.storage.from('documentos').upload(path, blob, { contentType: tipo })
   if (up.error && !/exist|duplicate/i.test(up.error.message)) throw up.error
   const { data: ex } = await supabase.from('documents').select('*').eq('path', path).maybeSingle(); if (ex) return ex
@@ -63,9 +245,25 @@ const crearProyectoCompleto = async (padreId, hermanos, perfil, cliente, nombre)
 }
 const armarPdfReporte = async (r, pr, equipos) => {
   const b = await pdfBuilder(), { t, h, st, pdf, nueva, m, rgb } = b
-  t('REPORTE DE CAMPO', { bold: true, size: 18, dy: 6 }); t(`Ecogis Geomatic S.A.S. · ${pr.codigo} · ${pr.nombre}`, { size: 11, dy: 8 }) t(`Fecha: ${r.fecha}   Hora: ${r.hora}   Elaboró: ${r.autor}`); t(`Cliente: ${pr.cliente \vert{}\vert{} '-'}`) t(`Ubicación: ${r.ubicacion ? `${r.ubicacion.lat}, ${r.ubicacion.lng} (precisión ${r.ubicacion.prec} m)` : 'no registrada'}`)
-  t(`Clima: ${r.clima \vert{}\vert{} '-'}   Personal en campo:${r.personal || '-'}`)
-  t(`Equipos: ${(r.equipos \vert{}\vert{} []).map(id => equipos.find(e => e.id === id)?.nombre \vert{}\vert{} id).join(', ') \vert{}\vert{} '-'}`) h('Actividades realizadas'); t(r.actividades); h('Observaciones y novedades'); t(r.observaciones \vert{}\vert{} 'Sin novedades.') if (r.incidente) { h('ACCIDENTE / INCIDENTE'); t(r.incidente_detalle \vert{}\vert{} 'Sin detalle', { color: rgb(0.8, 0.1, 0.1) }) } h('Lista de chequeo de seguridad'); CHK_SEG.forEach((x, i) => t(`${r.checklist?.[i] ? '[X]' : '[  ]'} ${x}`)) if (r.dron) { h('Operación con dron'); CHK_DRON.forEach((x, i) => t(`${r.dron_checklist?.[i] ? '[X]' : '[  ]'} ${x}`)) } if (r.fotos.length) { h('Registro fotográfico') for (let i = 0; i < r.fotos.length; i += 2) { const par = r.fotos.slice(i, i + 2), imgs = [] for (const ft of par) imgs.push(await pdf.embedJpg(await (await comprimir(ft.blob, 800)).arrayBuffer())) const alto = Math.max(...imgs.map(im => (im.height / im.width) * 235)) if (st.y - alto - 30 < 50) nueva() imgs.forEach((im, k) => st.page.drawImage(im, { x: m + k * 255, y: st.y - (im.height / im.width) * 235, width: 235, height: (im.height / im.width) * 235 })) st.y -= alto + 4 par.forEach((ft, k) => st.page.drawText(b.limpio(`${i + k + 1}. ${ft.pie \vert{}\vert{} ''}${ft.lat ? ` (${ft.lat}, ${ft.lng})` : ''}`).slice(0, 72), { x: m + k * 255, y: st.y - 8, size: 8, font: b.font, color: b.c }))
+  t('REPORTE DE CAMPO', { bold: true, size: 18, dy: 6 }); t(`Ecogis Geomatic S.A.S. · ${pr.codigo} · ${pr.nombre}`, { size: 11, dy: 8 })
+  t(`Fecha: ${r.fecha}   Hora: ${r.hora}   Elaboró: ${r.autor}`); t(`Cliente: ${pr.cliente || '-'}`)
+  t(`Ubicación: ${r.ubicacion ? `${r.ubicacion.lat}, ${r.ubicacion.lng} (precisión ${r.ubicacion.prec} m)` : 'no registrada'}`)
+  t(`Clima: ${r.clima || '-'}   Personal en campo: ${r.personal || '-'}`)
+  t(`Equipos: ${(r.equipos || []).map(id => equipos.find(e => e.id === id)?.nombre || id).join(', ') || '-'}`)
+  h('Actividades realizadas'); t(r.actividades); h('Observaciones y novedades'); t(r.observaciones || 'Sin novedades.')
+  if (r.incidente) { h('ACCIDENTE / INCIDENTE'); t(r.incidente_detalle || 'Sin detalle', { color: rgb(0.8, 0.1, 0.1) }) }
+  h('Lista de chequeo de seguridad'); CHK_SEG.forEach((x, i) => t(`${r.checklist?.[i] ? '[X]' : '[  ]'} ${x}`))
+  if (r.dron) { h('Operación con dron'); CHK_DRON.forEach((x, i) => t(`${r.dron_checklist?.[i] ? '[X]' : '[  ]'} ${x}`)) }
+  if (r.fotos.length) {
+    h('Registro fotográfico')
+    for (let i = 0; i < r.fotos.length; i += 2) {
+      const par = r.fotos.slice(i, i + 2), imgs = []
+      for (const ft of par) imgs.push(await pdf.embedJpg(await (await comprimir(ft.blob, 800)).arrayBuffer()))
+      const alto = Math.max(...imgs.map(im => (im.height / im.width) * 235))
+      if (st.y - alto - 30 < 50) nueva()
+      imgs.forEach((im, k) => st.page.drawImage(im, { x: m + k * 255, y: st.y - (im.height / im.width) * 235, width: 235, height: (im.height / im.width) * 235 }))
+      st.y -= alto + 4
+      par.forEach((ft, k) => st.page.drawText(b.limpio(`${i + k + 1}. ${ft.pie || ''}${ft.lat ? ` (${ft.lat}, ${ft.lng})` : ''}`).slice(0, 72), { x: m + k * 255, y: st.y - 8, size: 8, font: b.font, color: b.c }))
       st.y -= 22
     }
   }
@@ -80,13 +278,44 @@ const subirReporte = async r => {
   const f8 = r.fecha.replaceAll('-', ''), cod = pr.codigo || 'SIN-CODIGO', base = { carpeta, prefijo: r.id.slice(0, 8), uid: r.user_id, unombre: r.autor }
   for (const [i, ft] of r.fotos.entries()) {
     if (prog.fotos[ft.id]) continue
-    const d = await altaDoc({ ...base, blob: ft.blob, nombre: `${cod}_Foto-Campo-${String(i + 1).padStart(2, '0')}_v01_${f8}.jpg`, tipo: 'image/jpeg', categoria: 'Imagen', extra: { etiquetas: ['campo', 'reporte'] } }) prog.fotos[ft.id] = d.id; await idbPoner(r) } if (!prog.fila) { const { error } = await supabase.from('reportes_campo').upsert({ id: r.id, proyecto_id: r.proyecto_id, user_id: r.user_id, fecha: r.fecha, hora: r.hora, ubicacion: r.ubicacion, clima: r.clima \vert{}\vert{} null, personal: r.personal \vert{}\vert{} null, equipos: r.equipos, actividades: r.actividades, observaciones: r.observaciones \vert{}\vert{} null, checklist: r.checklist, dron: r.dron, dron_checklist: r.dron_checklist, incidente: r.incidente, incidente_detalle: r.incidente_detalle \vert{}\vert{} null, fotos: r.fotos.map(x => ({ doc: prog.fotos[x.id], pie: x.pie, lat: x.lat, lng: x.lng, at: x.at })) }) if (error) throw error; prog.fila = true; await idbPoner(r) } if (!prog.pdf) { const bytes = await armarPdfReporte(r, pr, leerCat().equipos) const d = await altaDoc({ ...base, blob: new Blob([bytes], { type: 'application/pdf' }), nombre: `${cod}_Reporte-Campo-${r.hora.replace(':', '')}_v01_${f8}.pdf`, tipo: 'application/pdf', categoria: 'Informe técnico' })
+    const d = await altaDoc({ ...base, blob: ft.blob, nombre: `${cod}_Foto-Campo-${String(i + 1).padStart(2, '0')}_v01_${f8}.jpg`, tipo: 'image/jpeg', categoria: 'Imagen', extra: { etiquetas: ['campo', 'reporte'] } })
+    prog.fotos[ft.id] = d.id; await idbPoner(r)
+  }
+  if (!prog.fila) {
+    const { error } = await supabase.from('reportes_campo').upsert({ id: r.id, proyecto_id: r.proyecto_id, user_id: r.user_id, fecha: r.fecha, hora: r.hora, ubicacion: r.ubicacion, clima: r.clima || null, personal: r.personal || null, equipos: r.equipos, actividades: r.actividades, observaciones: r.observaciones || null, checklist: r.checklist, dron: r.dron, dron_checklist: r.dron_checklist, incidente: r.incidente, incidente_detalle: r.incidente_detalle || null, fotos: r.fotos.map(x => ({ doc: prog.fotos[x.id], pie: x.pie, lat: x.lat, lng: x.lng, at: x.at })) })
+    if (error) throw error; prog.fila = true; await idbPoner(r)
+  }
+  if (!prog.pdf) {
+    const bytes = await armarPdfReporte(r, pr, leerCat().equipos)
+    const d = await altaDoc({ ...base, blob: new Blob([bytes], { type: 'application/pdf' }), nombre: `${cod}_Reporte-Campo-${r.hora.replace(':', '')}_v01_${f8}.pdf`, tipo: 'application/pdf', categoria: 'Informe técnico' })
     await supabase.from('reportes_campo').update({ pdf_document_id: d.id }).eq('id', r.id); prog.pdf = d.id; await idbPoner(r)
   }
-  if (r.incidente && !prog.evento) { await supabase.from('eventos_sgi').insert({ tipo: 'accidente', fecha: r.fecha, detalle: `Reporte de campo ${cod}: ${r.incidente_detalle \vert{}\vert{} 'sin detalle'}`, created_by: r.user_id }); prog.evento = true; await idbPoner(r) } await idbBorrar(r.id); registrar('Envió reporte de campo', `${cod} ${r.fecha}`) } let sincronizando = false const sincronizarReportes = async () => { if (sincronizando \vert{}\vert{} !navigator.onLine) return sincronizando = true try { const { data: { session } } = await supabase.auth.getSession(); if (!session) return for (const r of await idbTodos()) { if (!['pendiente', 'error', 'enviando'].includes(r.estado)) continue try { await subirReporte(r) } catch (e) { r.estado = 'error'; r.error = String(e.message \vert{}\vert{} e).slice(0, 160); await idbPoner(r); avisarReportes() } } } finally { sincronizando = false; avisarReportes() } } const generarActa = async (p, perfil) => { const { data: subs } = await supabase.from('folders').select('id,nombre').eq('parent_id', p.folder_id).is('deleted_at', null) const ent = subs?.find(x => x.nombre.startsWith('06_')), cie = subs?.find(x => x.nombre.startsWith('07_')) const { data: docs } = ent ? await supabase.from('documents').select('*').eq('folder_id', ent.id).is('deleted_at', null).order('nombre') : { data: [] } const b = await pdfBuilder(), { t, h, st, m, c } = b, hoy = hoyStr() t('ACTA DE ENTREGA', { bold: true, size: 18, dy: 6 }); t('Ecogis Geomatic S.A.S.', { size: 11, dy: 10 }) t(`Proyecto: ${p.codigo} · ${p.nombre}`, { bold: true }); t(`Cliente: ${p.cliente || '-'}`); t(`Responsable del proyecto: ${p.responsable \vert{}\vert{} '-'}`) t(`Inicio: ${p.fecha_inicio || '-'}   Entrega prevista: ${p.fecha_fin_prevista \vert{}\vert{} '-'}   Fecha de esta acta:${hoy}`)
+  if (r.incidente && !prog.evento) { await supabase.from('eventos_sgi').insert({ tipo: 'accidente', fecha: r.fecha, detalle: `Reporte de campo ${cod}: ${r.incidente_detalle || 'sin detalle'}`, created_by: r.user_id }); prog.evento = true; await idbPoner(r) }
+  await idbBorrar(r.id); registrar('Envió reporte de campo', `${cod} ${r.fecha}`)
+}
+let sincronizando = false
+const sincronizarReportes = async () => {
+  if (sincronizando || !navigator.onLine) return
+  sincronizando = true
+  try {
+    const { data: { session } } = await supabase.auth.getSession(); if (!session) return
+    for (const r of await idbTodos()) {
+      if (!['pendiente', 'error', 'enviando'].includes(r.estado)) continue
+      try { await subirReporte(r) } catch (e) { r.estado = 'error'; r.error = String(e.message || e).slice(0, 160); await idbPoner(r); avisarReportes() }
+    }
+  } finally { sincronizando = false; avisarReportes() }
+}
+const generarActa = async (p, perfil) => {
+  const { data: subs } = await supabase.from('folders').select('id,nombre').eq('parent_id', p.folder_id).is('deleted_at', null)
+  const ent = subs?.find(x => x.nombre.startsWith('06_')), cie = subs?.find(x => x.nombre.startsWith('07_'))
+  const { data: docs } = ent ? await supabase.from('documents').select('*').eq('folder_id', ent.id).is('deleted_at', null).order('nombre') : { data: [] }
+  const b = await pdfBuilder(), { t, h, st, m, c } = b, hoy = hoyStr()
+  t('ACTA DE ENTREGA', { bold: true, size: 18, dy: 6 }); t('Ecogis Geomatic S.A.S.', { size: 11, dy: 10 })
+  t(`Proyecto: ${p.codigo} · ${p.nombre}`, { bold: true }); t(`Cliente: ${p.cliente || '-'}`); t(`Responsable del proyecto: ${p.responsable || '-'}`)
+  t(`Inicio: ${p.fecha_inicio || '-'}   Entrega prevista: ${p.fecha_fin_prevista || '-'}   Fecha de esta acta: ${hoy}`)
   if (p.descripcion) { h('Descripción'); t(p.descripcion) }
   h('Productos entregados')
-  if (docs?.length) docs.forEach((d, i) => t(`${i + 1}.${d.nombre}  (versión ${d.version},${d.estado})`)); else t('[ Relacione aquí los productos entregados ]')
+  if (docs?.length) docs.forEach((d, i) => t(`${i + 1}. ${d.nombre}  (versión ${d.version}, ${d.estado})`)); else t('[ Relacione aquí los productos entregados ]')
   h('Observaciones'); for (let i = 0; i < 3; i++) t('______________________________________________________________________', { dy: 6 })
   h('Constancia'); t('Se deja constancia de la entrega de los productos relacionados en la fecha indicada.', { dy: 30 })
   const linea = (x, y, txt) => { st.page.drawLine({ start: { x, y }, end: { x: x + 210, y }, thickness: 0.7, color: c }); st.page.drawText(b.limpio(txt), { x, y: y - 12, size: 9, font: b.font, color: c }) }
@@ -98,36 +327,1921 @@ const subirReporte = async r => {
 const FileIcon = ({ n }) => <div className="fi" style={{ background: COL[ext(n)] || '#546e7a' }}>{ext(n).slice(0, 4) || 'file'}</div>
 const FolderIcon = ({ c }) => <svg width="46" height="46" viewBox="0 0 24 24" fill={c || '#374845'}><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z" /></svg>
 const Logo = ({ h = 40, sub = true }) => <div className="logo"><img src={logo} alt="Ecogis Geomatic SAS" height={h} />{sub && <span className="appn">Gerencia</span>}</div>
-const ICONOS = { home: 'M3 11l9-8 9 8M5 10v10h14V10', folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', briefcase: 'M3 8h18v11H3zM9 8V5h6v3', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', chat: 'M4 5h16v11H9l-5 4z', gps: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', okc: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6', pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.5 3-6 7-6s7 2.5 7 6M17 5a3 3 0 0 1 0 6M18 14c2.5.5 4 2.5 4 6', download: 'M12 4v11M7 11l5 5 5-5M4 20h16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', menu: 'M4 6h16M4 12h16M4 18h16', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', cv: 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6', check: 'M5 13l4 4L19 7' }
+const ICONOS = { home: 'M3 11l9-8 9 8M5 10v10h14V10', folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', briefcase: 'M3 8h18v11H3zM9 8V5h6v3', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', chat: 'M4 5h16v11H9l-5 4z', gps: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', okc: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6', pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.5 3-6 7-6s7 2.5 7 6M17 5a3 3 0 0 1 0 6M18 14c2.5.5 4 2.5 4 6', download: 'M12 4v11M7 11l5 5 5-5M4 20h16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', menu: 'M4 6h16M4 12h16M4 18h16', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', cv: 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6' }
 const Ico = ({ n, size = 18 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONOS[n]} /></svg>
-const Cargando = ({ texto = 'Cargando…' }) => <div className="ecogis-loader" role="status"><span className="ecogis-spin" /><span>{texto}</span></div>
+const NAV = [
+  { t: null, items: [['inicio', 'Inicio', 'home'], ['cal', 'Calendario', 'cal']] },
+  { t: 'Documentos', items: [['docs', 'Archivos', 'folder'], ['fav', 'Destacados', 'star'], ['trash', 'Papelera', 'trash']] },
+  { t: 'Misional', items: [['opor', 'Oportunidades', 'target'], ['hab', 'Documentos habilitantes', 'shield'], ['proy', 'Proyectos', 'briefcase'], ['tareas', 'Tareas y cronograma', 'list'], ['campo', 'Reportes de campo', 'pin'], ['pqrs', 'PQRS', 'chat', true]] },
+  { t: 'Apoyo', items: [['equipos', 'Equipos y reservas', 'gps'], ['apr', 'Aprobaciones', 'okc'], ['firmas', 'Firmas electrónicas', 'pen'], ['hv', 'Banco de hojas de vida', 'cv', 'th'], ['links', 'Accesos rápidos', 'link']] },
+  { t: 'Evaluación', items: [['ind', 'Indicadores', 'chart'], ['log', 'Actividad', 'clock', true]] },
+  { t: 'Administración', admin: true, items: [['users', 'Usuarios y áreas', 'users'], ['resp', 'Respaldo', 'download']] }
+]
+const urlAvatar = p => (p ? supabase.storage.from('avatares').getPublicUrl(p).data.publicUrl : null)
+const Avatar = ({ u, size = 32 }) => u?.avatar ? <img className="avimg" src={urlAvatar(u.avatar)} alt="" width={size} height={size} /> : <span className="avini" style={{ width: size, height: size, fontSize: size * 0.42 }}>{((u?.nombre || u?.email || '?')[0] || '?').toUpperCase()}</span>
+const recortarCuadrado = (file, px = 256) => new Promise(ok => { const img = new Image(); img.onload = () => { const l = Math.min(img.width, img.height), c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(img, (img.width - l) / 2, (img.height - l) / 2, l, l, 0, 0, px, px); c.toBlob(b => ok(b), 'image/jpeg', 0.85); URL.revokeObjectURL(img.src) }; img.src = URL.createObjectURL(file) })
+const sumarMeses = (iso, n) => { const d = new Date(iso + 'T12:00:00'); d.setMonth(d.getMonth() + n); return d.toISOString().slice(0, 10) }
+const payloadDoc = (f, d) => {
+  const { revisado, ...r } = f, n = r.revision_meses === '' || r.revision_meses == null ? null : Number(r.revision_meses)
+  return { ...r, etiquetas: r.etiquetas.split(',').map(x => x.trim().toLowerCase()).filter(Boolean), vence_at: r.vence_at || null, revision_meses: n,
+    proxima_revision: n ? (revisado || !d.proxima_revision || d.revision_meses !== n ? sumarMeses(hoyStr(), n) : d.proxima_revision) : null }
+}
 
-let abrirDialogoGlobal = null
-const pedirDialogo = cfg => new Promise(resolve => {
-  if (abrirDialogoGlobal) abrirDialogoGlobal({ ...cfg, resolve })
-  else resolve(cfg.tipo === 'confirm' ? false : null)
-})
-const confirmar = opts => pedirDialogo({ tipo: 'confirm', ...opts })
-const pedirTexto = opts => pedirDialogo({ tipo: 'text', ...opts })
-const pedirCampos = opts => pedirDialogo({ tipo: 'fields', ...opts })
+function Mapa({ url, ext }) {
+  const ref = useRef(), [msg, setMsg] = useState('Cargando mapa…'), [info, setInfo] = useState('')
+  useEffect(() => {
+    let mapa
+    ;(async () => {
+      try {
+        if (!document.getElementById('leaflet-css')) { const l = document.createElement('link'); l.id = 'leaflet-css'; l.rel = 'stylesheet'; l.href = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css'; document.head.appendChild(l) }
+        await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js', 'L')
+        const L = window.L; L.Icon.Default.imagePath = 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/'
+        const buf = await (await fetch(url)).arrayBuffer()
+        if (buf.byteLength > 30 * 1048576) throw new Error('El archivo pesa más de 30 MB; ábrelo en QGIS')
+        let gj
+        if (ext === 'geojson') gj = JSON.parse(new TextDecoder().decode(buf))
+        else if (ext === 'kml' || ext === 'kmz') {
+          await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/togeojson/0.16.0/togeojson.min.js', 'toGeoJSON')
+          let txt
+          if (ext === 'kmz') { await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'JSZip'); const z = await window.JSZip.loadAsync(buf); const n = Object.keys(z.files).find(k => k.toLowerCase().endsWith('.kml')); txt = await z.files[n].async('string') }
+          else txt = new TextDecoder().decode(buf)
+          gj = window.toGeoJSON.kml(new DOMParser().parseFromString(txt, 'text/xml'))
+        } else { await cargarLib('https://cdn.jsdelivr.net/npm/shpjs@4.0.4/dist/shp.min.js', 'shp'); gj = await window.shp(buf) }
+        const capas = Array.isArray(gj) ? gj : [gj]
+        mapa = L.map(ref.current); L.control.scale().addTo(mapa)
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }).addTo(mapa)
+        const grupo = L.featureGroup(capas.map(c => L.geoJSON(c, { onEachFeature: (f, l) => {
+          const pr = Object.entries(f.properties || {}).filter(([, v]) => v != null && typeof v !== 'object').slice(0, 12)
+          if (pr.length) l.bindPopup(() => { const d = document.createElement('div'); pr.forEach(([k, v]) => { const r = document.createElement('div'); r.textContent = `${k}: ${v}`; d.appendChild(r) }); return d })
+        } }))).addTo(mapa)
+        if (!grupo.getBounds().isValid()) throw new Error('El archivo no tiene geometrías para mostrar')
+        mapa.fitBounds(grupo.getBounds(), { padding: [20, 20] })
+        setInfo(`${capas.reduce((a, c) => a + (c.features?.length || 0), 0)} elementos · clic en uno para ver sus atributos`); setMsg('')
+      } catch (e) { setMsg('No se pudo mostrar el mapa: ' + (e.message || e) + '. Descarga el archivo para abrirlo en QGIS.') }
+    })()
+    return () => { if (mapa) mapa.remove() }
+  }, [url, ext])
+  return <div className="mapw"><div ref={ref} className="mapa" />{msg && <div className="vacio mapmsg">{msg.startsWith('Cargando') ? <Cargando texto={msg} /> : msg}</div>}{info && <div className="mapinfo">{info}</div>}</div>
+}
 
-function EcogisEstilos() {
+function Preview({ d, onClose }) {
+  const [u, setU] = useState(null), [html, setHtml] = useState(''), [txt, setTxt] = useState(''), [err, setErr] = useState('')
+  const e = ext(d.nombre)
+  useEffect(() => {
+    (async () => {
+      const url = await signed(d.path); setU(url); if (!url) return setErr('No se pudo abrir el archivo')
+      try {
+        if (e === 'docx') { await cargarMammoth(); const r = await window.mammoth.convertToHtml({ arrayBuffer: await (await fetch(url)).arrayBuffer() }); setHtml(r.value || '<p>Documento vacío</p>') }
+        else if (['txt', 'csv', 'json', 'md'].includes(e)) setTxt((await (await fetch(url)).text()).slice(0, 200000))
+      } catch { setErr('No se pudo generar la vista previa. Descárgalo para abrirlo.') }
+    })()
+  }, [d])
+  const bajar = async () => { const x = await signed(d.path, d.nombre); if (x) { registrar('Descargó', d.nombre); window.open(x, '_blank') } }
   return (
-    <style>{`
-      @keyframes ecogisFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
-      @keyframes ecogisModal { from { opacity: 0; transform: scale(0.985); } to { opacity: 1; transform: scale(1); } }
-      @keyframes ecogisSpin { to { transform: rotate(360deg); } }
-      .content > .page, .content > .panel, .drive > .panel { animation: ecogisFade 0.22s ease-out; }
-      .modal { animation: ecogisFade 0.16s ease-out; }
-      .modal > .dlg, .modal > .pv { animation: ecogisModal 0.18s ease-out; }
-      .ecogis-loader { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 52px 20px; color: #5f6f6c; font-size: 0.92rem; animation: ecogisFade 0.2s ease-out; }
-      .ecogis-spin { width: 24px; height: 24px; border-radius: 50%; border: 2.5px solid rgba(55, 72, 69, 0.18); border-top-color: #2a2aff; animation: ecogisSpin 0.75s linear infinite; }
-      .ecogis-dlg-head { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
-      .ecogis-dlg-head h3 { margin: 0; }
-      .ecogis-dlg-ico { width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; background: rgba(42, 42, 255, 0.09); color: #2a2aff; flex-shrink: 0; }
-      .ecogis-dlg-ico.peligro { background: rgba(229, 57, 53, 0.1); color: #c62828; }
-      .ecogis-dlg-ta { width: 100%; font: inherit; padding: 10px; border: 1px solid var(--line, #dce3e1); border-radius: 8px; resize: vertical; box-sizing: border-box; }
-      .kpi-tech { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease; }
-      .kpi-tech:hover { transform: translateY(-2px); }
-      .kpi-top { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-      .kpi-ico { width:
+    <div className="modal" onClick={onClose}><div className="pv" onClick={e => e.stopPropagation()}>
+      <div className="pvh"><b>{d.nombre}</b><span><button className="btn" onClick={bajar}>Descargar</button> <button className="btn ghost" onClick={onClose}>Cerrar</button></span></div>
+      <div className="pvb">
+        {err ? <div className="vacio">{err}</div> : !u ? <Cargando texto="Abriendo archivo…" />
+          : ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(e) ? <img src={u} alt={d.nombre} />
+          : e === 'pdf' ? <iframe src={u} title={d.nombre} />
+          : e === 'docx' ? <div className="word" dangerouslySetInnerHTML={{ __html: html }} />
+          : ['geojson', 'kml', 'kmz', 'zip'].includes(e) ? <Mapa url={u} ext={e} />
+          : txt ? <pre className="txt">{txt}</pre>
+          : <div className="vacio"><b>Sin vista previa para .{e || 'este formato'}</b><p>{e === 'doc' ? 'Guárdalo como .docx para verlo aquí, o descárgalo.' : e === 'shp' ? 'Para verlo en el mapa, sube el shapefile completo en un .zip (.shp, .dbf, .prj).' : 'Descárgalo para abrirlo en tu equipo.'}</p></div>}
+      </div>
+    </div></div>
+  )
+}
+
+function Compartir({ t, i, perfil, onClose }) {
+  const [lista, setLista] = useState([]), [exp, setExp] = useState('0'), [ok, setOk] = useState('')
+  const tipo = t === 'f' ? 'folder' : 'document'
+  const cargar = useCallback(async () => {
+    const { data } = await supabase.from('shares').select('*').eq('item_type', tipo).eq('item_id', i.id).order('created_at', { ascending: false })
+    setLista(data || [])
+  }, [i.id, tipo])
+  useEffect(() => { cargar() }, [cargar])
+  const crear = async () => {
+    await supabase.from('shares').insert({ item_type: tipo, item_id: i.id, expires_at: exp === '0' ? null : new Date(Date.now() + exp * 864e5).toISOString(), created_by: perfil.id }); registrar('Creó enlace para compartir', i.nombre); cargar()
+  }
+  const link = s => `${location.origin}/?s=${s.token}`
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>Compartir {t === 'f' ? 'carpeta' : 'archivo'}: {i.nombre}</h3>
+      <p className="muted">Cualquiera con el enlace podrá ver y descargar {t === 'f' ? 'todo el contenido de esta carpeta' : 'este archivo'} sin iniciar sesión.</p>
+      <div className="bar2"><select value={exp} onChange={e => setExp(e.target.value)}><option value="0">Sin vencimiento</option><option value="1">Vence en 1 día</option><option value="7">Vence en 7 días</option><option value="30">Vence en 30 días</option></select>
+        <button className="btn" onClick={crear}>Crear enlace</button></div>
+      {lista.map(s => <div key={s.id} className="lnk">
+        <input readOnly value={link(s)} onFocus={e => e.target.select()} />
+        <button className="btn" onClick={async () => { await navigator.clipboard.writeText(link(s)); setOk(s.id) }}>{ok === s.id ? '¡Copiado!' : 'Copiar'}</button>
+        <button className="btn ghost" onClick={async () => { await supabase.from('shares').delete().eq('id', s.id); cargar() }}>Quitar</button>
+        <small>{s.expires_at ? 'Vence ' + fecha(s.expires_at) : 'Sin vencimiento'}</small></div>)}
+      <div className="dact"><button className="btn ghost" onClick={onClose}>Listo</button></div>
+    </div></div>
+  )
+}
+
+function Compartido({ token }) {
+  const [data, setData] = useState(undefined), [cur, setCur] = useState(null), [prev, setPrev] = useState(null)
+  useEffect(() => { supabase.rpc('get_share', { p_token: token }).then(({ data }) => { setData(data); setCur(data?.root || null) }) }, [token])
+  if (data === undefined) return <Cargando pantalla texto="Abriendo contenido compartido…" />
+  if (!data) return <div className="auth"><div className="auth-box"><Logo /><h2>Enlace no válido o vencido</h2><p className="muted">Pide a quien te lo envió que genere uno nuevo.</p></div></div>
+  const ruta = []; for (let f = data.carpetas.find(x => x.id === cur); f; f = f.id === data.root ? null : data.carpetas.find(x => x.id === f.parent_id)) ruta.unshift(f)
+  const subs = data.carpetas.filter(f => f.parent_id === cur && f.id !== data.root), docs = data.documentos.filter(d => data.tipo === 'document' || d.folder_id === cur)
+  return (
+    <div className="app"><header className="top"><Logo /><span className="muted">Contenido compartido · {data.nombre}</span></header>
+      <div className="panel pub">
+        {data.tipo === 'folder' && <div className="crumbs">{ruta.map((f, k) => <span key={f.id}>{k > 0 && ' › '}<button onClick={() => setCur(f.id)}>{f.nombre}</button></span>)}</div>}
+        <div className="grid">
+          {subs.map(f => <div key={f.id} className="it" onClick={() => setCur(f.id)}><div className="ic"><FolderIcon c={f.color} /></div><div className="nm">{f.nombre}</div></div>)}
+          {docs.map(d => <div key={d.id} className="it" onClick={() => setPrev(d)}><div className="ic"><FileIcon n={d.nombre} /></div><div className="nm">{d.nombre}</div><div className="meta">{fmt(d.tamano)}</div></div>)}
+        </div>
+        {!subs.length && !docs.length && <div className="vacio">Esta carpeta está vacía</div>}
+      </div>
+      {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
+    </div>
+  )
+}
+
+function Auth() {
+  const [modo, setModo] = useState('in'), [f, setF] = useState({ email: '', pass: '', nombre: '' }), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  const enviar = async e => {
+    e.preventDefault(); setMsg(''); setEnv(true)
+    const { error } = modo === 'in' ? await supabase.auth.signInWithPassword({ email: f.email, password: f.pass })
+      : await supabase.auth.signUp({ email: f.email, password: f.pass, options: { data: { nombre: f.nombre } } })
+    setEnv(false)
+    if (error) setMsg(error.message)
+  }
+  const olvide = async e => {
+    e.preventDefault(); if (!f.email) return setMsg('Escribe tu correo arriba y vuelve a pulsar aquí.')
+    setEnv(true)
+    const { error } = await supabase.auth.resetPasswordForEmail(f.email, { redirectTo: window.location.origin })
+    setEnv(false); setMsg(error ? error.message : 'Te enviamos un enlace para crear una contraseña nueva. Revisa tu correo.')
+  }
+  return (
+    <div className="login">
+      <div className="login-hero"><img className="login-logo" src="/logo-blanco.svg" alt="Ecogis Geomatic" />
+        <div>
+          <span className="login-sello"><Ico n="lock" size={13} /> ACCESO CORPORATIVO</span>
+          <h1>Gerencia Ecogis Geomatic</h1><p>Soluciones geomáticas precisas para decidir mejor sobre el territorio.</p>
+          <div className="login-ind">
+            <div className="login-ind-item"><span className="login-ind-ic"><Ico n="shield" size={15} /></span><div><b>Sistema de Gestión Integral</b><span>Control documental, proyectos, equipos y gestión de riesgos</span></div></div>
+            <div className="login-ind-item"><span className="login-ind-ic"><Ico n="okc" size={15} /></span><div><b>Trazabilidad y firma electrónica</b><span>Verificación SHA-256, aprobaciones y bitácora de actividad</span></div></div>
+            <div className="login-ind-item"><span className="login-ind-ic"><Ico n="gps" size={15} /></span><div><b>Operación geomática en campo</b><span>Reportes georreferenciados con soporte sin conexión</span></div></div>
+          </div>
+        </div>
+        <small>Ecogis Geomatic S.A.S. · Entorno protegido</small></div>
+      <div className="login-form"><form onSubmit={enviar}>
+        <h2>{modo === 'in' ? 'Ingresar' : 'Crear cuenta'}</h2><p className="muted">{modo === 'in' ? 'Usa tu correo y tu contraseña.' : 'Un administrador activará tu acceso.'}</p>
+        {modo === 'up' && <input placeholder="Nombre completo" required value={f.nombre} onChange={set('nombre')} />}
+        <input type="email" placeholder="Correo" required value={f.email} onChange={set('email')} />
+        <input type="password" placeholder="Contraseña (mínimo 6)" minLength={6} required value={f.pass} onChange={set('pass')} />
+        <button className="btn" disabled={env}>{env && <span className="eco-spin" />}{env ? (modo === 'in' ? 'Ingresando…' : 'Creando cuenta…') : (modo === 'in' ? 'Ingresar' : 'Crear cuenta')}</button>{msg && <p className="msg">{msg}</p>}
+        <a href="#" onClick={e => { e.preventDefault(); setModo(modo === 'in' ? 'up' : 'in'); setMsg('') }}>{modo === 'in' ? 'Crear una cuenta nueva' : 'Ya tengo cuenta'}</a>
+        {modo === 'in' && <a href="#" onClick={olvide}>¿Olvidaste tu contraseña?</a>}
+      </form></div>
+    </div>
+  )
+}
+
+function MfaCodigo({ onListo }) {
+  const [c, setC] = useState(''), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
+  const verificar = async e => {
+    e.preventDefault(); setEnv(true); setMsg('')
+    const { data: fs } = await supabase.auth.mfa.listFactors(), fac = fs?.totp?.[0]
+    if (!fac) { setEnv(false); return setMsg('No se encontró el factor de verificación.') }
+    const { data: ch, error: e1 } = await supabase.auth.mfa.challenge({ factorId: fac.id }); if (e1) { setEnv(false); return setMsg(e1.message) }
+    const { error } = await supabase.auth.mfa.verify({ factorId: fac.id, challengeId: ch.id, code: c.trim() })
+    if (error) { setEnv(false); return setMsg('Código incorrecto. Revisa la hora de tu celular e intenta de nuevo.') }
+    onListo()
+  }
+  return <div className="auth"><form onSubmit={verificar} className="auth-box"><Logo sub={false} /><h2>Verificación en dos pasos</h2><p className="muted">Escribe el código de 6 números que muestra tu aplicación de autenticación.</p>
+    <input inputMode="numeric" maxLength={6} autoFocus value={c} onChange={e => setC(e.target.value.replace(/\D/g, ''))} /><button className="btn" disabled={env || c.length !== 6}>{env ? 'Verificando…' : 'Verificar'}</button>{msg && <p className="msg">{msg}</p>}
+    <a href="#" onClick={e => { e.preventDefault(); supabase.auth.signOut() }}>Salir</a></form></div>
+}
+
+function MfaActivar({ onClose }) {
+  const [est, setEst] = useState('cargando'), [d, setD] = useState(null), [fid, setFid] = useState(null), [c, setC] = useState(''), [msg, setMsg] = useState('')
+  useEffect(() => {
+    (async () => {
+      const { data: fs } = await supabase.auth.mfa.listFactors(), ver = fs?.totp?.[0]
+      if (ver) { setFid(ver.id); return setEst('activo') }
+      for (const x of fs?.all || []) if (x.status === 'unverified') await supabase.auth.mfa.unenroll({ factorId: x.id })
+      const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: 'Celular ' + hoyStr() })
+      if (error) { setMsg(error.message); return setEst('error') }
+      setD(data); setFid(data.id); setEst('nuevo')
+    })()
+  }, [])
+  const confirmar = async () => {
+    const { data: ch, error: e1 } = await supabase.auth.mfa.challenge({ factorId: fid }); if (e1) return setMsg(e1.message)
+    const { error } = await supabase.auth.mfa.verify({ factorId: fid, challengeId: ch.id, code: c.trim() }); if (error) return setMsg('Código incorrecto. Intenta de nuevo.')
+    registrar('Activó la verificación en dos pasos', ''); setEst('listo')
+  }
+  const quitar = async () => {
+    if (!(await dlg.confirmar({ titulo: 'Desactivar verificación en dos pasos', mensaje: 'Tu cuenta quedará protegida solo por la contraseña.', confirmarTexto: 'Desactivar', peligro: true, icono: 'lock' }))) return
+    const { error } = await supabase.auth.mfa.unenroll({ factorId: fid }); if (error) return setMsg(error.message)
+    registrar('Desactivó la verificación en dos pasos', ''); setEst('quitado')
+  }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>Verificación en dos pasos</h3>
+      {est === 'cargando' && <Cargando texto="Preparando verificación…" />}
+      {est === 'nuevo' && <><p className="muted">1. Instala Google Authenticator o Microsoft Authenticator en tu celular. 2. Escanea este código QR. 3. Escribe el código de 6 números que aparece.</p>
+        <div style={{ textAlign: 'center' }}><img src={d.totp.qr_code} alt="Código QR" width={190} height={190} /><small>¿No puedes escanear? Escribe esta clave: <b>{d.totp.secret}</b></small></div>
+        <div className="lnk"><input inputMode="numeric" maxLength={6} placeholder="Código de 6 números" value={c} onChange={e => setC(e.target.value.replace(/\D/g, ''))} /><button className="btn" disabled={c.length !== 6} onClick={confirmar}>Activar</button></div></>}
+      {est === 'listo' && <p><b>Listo.</b> Desde ahora, al ingresar se te pedirá el código de tu aplicación. Si cambias de celular o lo pierdes, un administrador debe quitarte el factor desde el panel de Supabase.</p>}
+      {est === 'activo' && <><p>La verificación en dos pasos está <b>activa</b> en tu cuenta.</p><button className="chip no" onClick={quitar}>Desactivar</button></>}
+      {est === 'quitado' && <p>Verificación en dos pasos desactivada.</p>}
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn" onClick={onClose}>Cerrar</button></div>
+    </div></div>
+  )
+}
+
+function Inicio({ perfil, ir, pend, pendF, pendCampo, esTH }) {
+  const admin = perfil.rol === 'admin'
+  const [d, setD] = useState({ tareas: [], venc: [], proy: [], opor: [], pq: 0, act: [], hv: 0 })
+  useEffect(() => {
+    (async () => {
+      const f30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), q = (t, fn) => fn(supabase.from(t)).then(r => r.data || [])
+      const [tareas, eq, hb, dc, proy, opor, pq, act, hv] = await Promise.all([
+        q('tareas', t => t.select('id,titulo,fecha_fin').eq('responsable', perfil.id).neq('estado', 'hecha')),
+        q('equipos', t => t.select('nombre,codigo,proxima_calibracion,proximo_mantenimiento,vence_seguro').neq('estado', 'baja')),
+        q('habilitantes', t => t.select('nombre,fecha_vence').not('fecha_vence', 'is', null)),
+        q('documents', t => t.select('nombre,vence_at,proxima_revision').is('deleted_at', null).or(`vence_at.lte.${f30},proxima_revision.lte.${f30}`)),
+        q('proyectos', t => t.select('id,codigo,nombre,cliente,fecha_fin_prevista').eq('estado', 'ejecucion').order('fecha_fin_prevista', { nullsFirst: false })),
+        q('oportunidades', t => t.select('id,entidad,objeto,fecha_cierre').in('estado', ['identificada', 'evaluando', 'preparando']).order('fecha_cierre', { nullsFirst: false })),
+        admin ? q('pqrs', t => t.select('id').in('estado', ['recibida', 'en_tramite'])) : Promise.resolve([]),
+        admin ? q('activity', t => t.select('*').order('created_at', { ascending: false }).limit(8)) : Promise.resolve([]),
+        esTH ? q('candidatos', t => t.select('id').eq('estado', 'nuevo')) : Promise.resolve([])
+      ])
+      const venc = []
+      eq.forEach(e => [['proxima_calibracion', 'Calibración'], ['proximo_mantenimiento', 'Mantenimiento'], ['vence_seguro', 'Seguro o licencia']].forEach(([k, t]) => { if (e[k] && e[k] <= f30) venc.push({ f: e[k], t: `${t}: ${e.codigo ? e.codigo + ' · ' : ''}${e.nombre}` }) }))
+      hb.forEach(h => { if (h.fecha_vence <= f30) venc.push({ f: h.fecha_vence, t: `Habilitante: ${h.nombre}` }) })
+      dc.forEach(x => { if (x.vence_at && x.vence_at <= f30) venc.push({ f: x.vence_at, t: `Documento: ${x.nombre}` }); if (x.proxima_revision && x.proxima_revision <= f30) venc.push({ f: x.proxima_revision, t: `Revisión: ${x.nombre}` }) })
+      venc.sort((a, b) => a.f.localeCompare(b.f)); setD({ tareas, venc, proy, opor, pq: pq.length, act, hv: hv.length })
+    })()
+  }, [perfil.id, admin, esTH])
+  const h = new Date().getHours(), saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches', atras = d.tareas.filter(t => t.fecha_fin && t.fecha_fin < hoyStr()).length
+  const K = ({ k, ic, n, t, sub }) => <button className="kpi" onClick={() => ir(k)}><div className="kpi-top"><b>{n}</b><span className="kpi-ic"><Ico n={ic} size={18} /></span></div><span>{t}</span>{sub && <small>{sub}</small>}</button>
+  return (
+    <div className="page">
+      <div className="head"><div><h2>{saludo}, {(perfil.nombre || '').split(' ')[0] || 'bienvenido'}</h2><p className="muted">{new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
+      <div className="kpis"><K k="tareas" ic="list" n={d.tareas.length} t="Tareas abiertas" sub={atras ? `${atras} atrasada(s)` : 'Al día'} /><K k="apr" ic="okc" n={pend - pendF} t="Aprobaciones pendientes" /><K k="firmas" ic="pen" n={pendF} t="Firmas pendientes" /><K k="campo" ic="pin" n={pendCampo} t="Reportes sin enviar" />{admin && <K k="pqrs" ic="chat" n={d.pq} t="PQRS por responder" />}{esTH && <K k="hv" ic="cv" n={d.hv} t="Hojas de vida nuevas" />}</div>
+      <div className="cols2">
+        <section className="card"><h3>Vencimientos en los próximos 30 días</h3>{!d.venc.length ? <p className="muted">No hay nada por vencer.</p> : d.venc.slice(0, 10).map((v, i) => { const [c, tx] = semaforo(v.f); return <div key={i} className="fila"><span>{v.t}</span><span className={'sem ' + c}>{tx}</span></div> })}</section>
+        <section className="card"><h3>Proyectos en ejecución ({d.proy.length})</h3>{!d.proy.length ? <p className="muted">No hay proyectos en ejecución.</p> : d.proy.slice(0, 6).map(p => <div key={p.id} className="fila"><span><b>{p.codigo}</b> · {p.nombre}<small>{p.cliente}</small></span><span className="muted">{p.fecha_fin_prevista ? fecha(p.fecha_fin_prevista) : ''}</span></div>)}<button className="btn ghost" style={{ marginTop: 10 }} onClick={() => ir('proy')}>Ver proyectos</button></section>
+        <section className="card"><h3>Oportunidades abiertas ({d.opor.length})</h3>{!d.opor.length ? <p className="muted">No hay oportunidades abiertas.</p> : d.opor.slice(0, 6).map(o => { const [c, tx] = semaforo(o.fecha_cierre); return <div key={o.id} className="fila"><span>{o.entidad || 'Sin entidad'}<small>{(o.objeto || '').slice(0, 70)}</small></span>{o.fecha_cierre && <span className={'sem ' + c}>{tx}</span>}</div> })}<button className="btn ghost" style={{ marginTop: 10 }} onClick={() => ir('opor')}>Ver oportunidades</button></section>
+        {admin && <section className="card"><h3>Actividad reciente</h3>{!d.act.length ? <p className="muted">Sin movimientos.</p> : d.act.map(a => <div key={a.id} className="fila"><span>{a.user_nombre} · {a.accion}<small>{a.detalle}</small></span><small>{new Date(a.created_at).toLocaleDateString('es-CO')}</small></div>)}</section>}
+      </div>
+    </div>
+  )
+}
+
+const TIPOS_CAL = { tarea: ['Tareas', '#2a2aff'], proyecto: ['Entregas de proyectos', '#374845'], reserva: ['Reservas de equipos', '#00a6cc'], equipo: ['Calibración, mantenimiento y seguros', '#e37400'], habilitante: ['Documentos habilitantes', '#8e24aa'], opor: ['Cierre de oportunidades', '#c2185b'], doc: ['Vencimiento y revisión de documentos', '#6d4c41'], pqrs: ['PQRS', '#c62828'] }
+const isoLocal = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+
+function Calendario({ perfil }) {
+  const admin = perfil.rol === 'admin'
+  const [ev, setEv] = useState([]), [mes, setMes] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) }), [sel, setSel] = useState(hoyStr()), [oc, setOc] = useState([])
+  useEffect(() => {
+    (async () => {
+      const q = (t, fn) => fn(supabase.from(t)).then(r => r.data || []), E = []
+      const [ta, pr, rs, eq, hb, op, dc, pq] = await Promise.all([
+        q('tareas', t => t.select('titulo,fecha_fin').not('fecha_fin', 'is', null).neq('estado', 'hecha')),
+        q('proyectos', t => t.select('codigo,nombre,fecha_fin_prevista').eq('estado', 'ejecucion').not('fecha_fin_prevista', 'is', null)),
+        q('reservas', t => t.select('equipo_id,desde,hasta,nota')),
+        q('equipos', t => t.select('id,nombre,proxima_calibracion,proximo_mantenimiento,vence_seguro')),
+        q('habilitantes', t => t.select('nombre,fecha_vence').not('fecha_vence', 'is', null)),
+        q('oportunidades', t => t.select('entidad,objeto,fecha_cierre').not('fecha_cierre', 'is', null).in('estado', ['identificada', 'evaluando', 'preparando'])),
+        q('documents', t => t.select('nombre,vence_at,proxima_revision').is('deleted_at', null).or('vence_at.not.is.null,proxima_revision.not.is.null')),
+        admin ? q('pqrs', t => t.select('radicado,asunto,fecha_limite').in('estado', ['recibida', 'en_tramite'])) : Promise.resolve([])
+      ])
+      ta.forEach(x => E.push({ f: x.fecha_fin, t: 'tarea', n: x.titulo }))
+      pr.forEach(x => E.push({ f: x.fecha_fin_prevista, t: 'proyecto', n: `Entrega ${x.codigo} · ${x.nombre}` }))
+      rs.forEach(x => { const n = eq.find(e => e.id === x.equipo_id)?.nombre || 'Equipo'; let k = 0; for (const d = new Date(x.desde + 'T12:00:00'); d <= new Date(x.hasta + 'T12:00:00') && k < 90; d.setDate(d.getDate() + 1), k++) E.push({ f: isoLocal(d), t: 'reserva', n: `${n}${x.nota ? ' · ' + x.nota : ''}` }) })
+      eq.forEach(e => [['proxima_calibracion', 'Calibración'], ['proximo_mantenimiento', 'Mantenimiento'], ['vence_seguro', 'Seguro o licencia']].forEach(([k, t]) => { if (e[k]) E.push({ f: e[k], t: 'equipo', n: `${t}: ${e.nombre}` }) }))
+      hb.forEach(h => E.push({ f: h.fecha_vence, t: 'habilitante', n: h.nombre }))
+      op.forEach(o => E.push({ f: o.fecha_cierre, t: 'opor', n: `${o.entidad || ''} · ${(o.objeto || '').slice(0, 50)}` }))
+      dc.forEach(x => { if (x.vence_at) E.push({ f: x.vence_at, t: 'doc', n: `Vence: ${x.nombre}` }); if (x.proxima_revision) E.push({ f: x.proxima_revision, t: 'doc', n: `Revisar: ${x.nombre}` }) })
+      pq.forEach(x => E.push({ f: x.fecha_limite, t: 'pqrs', n: `${x.radicado} · ${x.asunto}` }))
+      setEv(E)
+    })()
+  }, [admin])
+  const vis = ev.filter(e => !oc.includes(e.t)), off = (mes.getDay() + 6) % 7, nd = new Date(mes.getFullYear(), mes.getMonth() + 1, 0).getDate()
+  const celdas = [...Array(off).fill(null), ...Array.from({ length: nd }, (_, i) => new Date(mes.getFullYear(), mes.getMonth(), i + 1))]
+  while (celdas.length % 7) celdas.push(null)
+  const delDia = iso => vis.filter(e => e.f === iso)
+  return (
+    <div className="page">
+      <div className="head"><div><h2>Calendario</h2><p className="muted">Todas las fechas importantes en un solo lugar.</p></div>
+        <div className="lnk" style={{ marginTop: 0 }}><button className="btn ghost" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() - 1, 1))}>←</button><b style={{ minWidth: 150, textAlign: 'center' }}>{(t => t[0].toUpperCase() + t.slice(1))(mes.toLocaleDateString('es-CO', { month: 'long', year: 'numeric' }))}</b>
+          <button className="btn ghost" onClick={() => setMes(new Date(mes.getFullYear(), mes.getMonth() + 1, 1))}>→</button><button className="btn ghost" onClick={() => { const d = new Date(); setMes(new Date(d.getFullYear(), d.getMonth(), 1)); setSel(hoyStr()) }}>Hoy</button></div></div>
+      <div className="cal-ley">{Object.entries(TIPOS_CAL).filter(([k]) => k !== 'pqrs' || admin).map(([k, [t, c]]) => <button key={k} className={'cal-chip' + (oc.includes(k) ? ' off' : '')} onClick={() => setOc(oc.includes(k) ? oc.filter(x => x !== k) : [...oc, k])}><i style={{ background: c }} />{t}</button>)}</div>
+      <div className="cal"><div className="cal-h">{['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => <span key={d}>{d}</span>)}</div>
+        <div className="cal-g">{celdas.map((d, i) => { if (!d) return <div key={'v' + i} className="cal-v" />; const iso = isoLocal(d), es = delDia(iso)
+          return <button key={iso} className={'cal-d' + (iso === hoyStr() ? ' cal-hoy' : '') + (iso === sel ? ' sel' : '')} onClick={() => setSel(iso)}><b>{d.getDate()}</b>
+            {es.slice(0, 3).map((e, k) => <span key={k} className="cal-e" style={{ borderColor: TIPOS_CAL[e.t][1] }}>{e.n}</span>)}{es.length > 3 && <small>+{es.length - 3} más</small>}</button> })}</div></div>
+      <section className="card" style={{ marginTop: 16 }}><h3>{new Date(sel + 'T12:00:00').toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</h3>
+        {!delDia(sel).length ? <p className="muted">No hay fechas importantes este día.</p> : delDia(sel).map((e, i) => <div key={i} className="fila"><span><i className="cal-pt" style={{ background: TIPOS_CAL[e.t][1] }} />{e.n}</span><small>{TIPOS_CAL[e.t][0]}</small></div>)}</section>
+    </div>
+  )
+}
+
+const AREAS_HV = ['Topografía y fotogrametría', 'SIG y gestión de datos', 'Percepción remota y análisis espacial', 'Profesional geomático o ambiental', 'Técnico o auxiliar de campo', 'Piloto de drones', 'Administrativa y financiera', 'Comercial', 'Talento humano', 'Calidad, SST y ambiente', 'Tecnología (TI)', 'Practicante o pasante', 'Otra']
+const NIVELES_HV = ['Bachiller', 'Técnico', 'Tecnólogo', 'Profesional', 'Especialización', 'Maestría o superior']
+const HERR_HV = ['ArcGIS', 'QGIS', 'AutoCAD / Civil 3D', 'Python / SQL', 'ENVI / ERDAS', 'Pix4D / Agisoft', 'GNSS / estación total', 'Excel avanzado', 'SIG web', 'Gestión de proyectos']
+const EST_HV = { nuevo: 'Nuevo', en_revision: 'En revisión', preseleccionado: 'Preseleccionado', entrevista: 'Entrevista', contratado: 'Contratado', banco: 'Banco de talento', descartado: 'Descartado' }
+const CLASE_HV = { nuevo: 'revision', en_revision: 'revision', preseleccionado: '', entrevista: '', contratado: '', banco: 'obsoleto', descartado: 'borrador' }
+const MIME_HV = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }
+const tel57 = t => { const d = (t || '').replace(/\D/g, ''); return d.length === 10 ? '57' + d : d }
+const estrellas = n => '★'.repeat(n || 0) + '☆'.repeat(5 - (n || 0))
+
+function FormHV({ interno, onListo }) {
+  const [f, setF] = useState({ nombre: '', documento: '', email: '', telefono: '', ciudad: '', titulo: '', nivel: 'Profesional', experiencia: '', area: AREAS_HV[0], herramientas: [], otras: '', dron: false, viaje: false, aspiracion: '', mensaje: '', enlace: '', acepta: !!interno, hp: '' })
+  const [file, setFile] = useState(null), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
+  const set = k => e => setF(x => ({ ...x, [k]: e.target.value }))
+  const enviar = async e => {
+    e.preventDefault(); setMsg('')
+    if (!file) return setMsg('Adjunta la hoja de vida (PDF o Word).')
+    const ext = file.name.split('.').pop().toLowerCase()
+    if (!MIME_HV[ext]) return setMsg('La hoja de vida debe ser PDF, DOC o DOCX.')
+    if (file.size > 5 * 1048576) return setMsg('El archivo pesa más de 5 MB. Redúcelo e intenta de nuevo.')
+    setEnv(true)
+    const path = `hv/${uuid()}.${ext}`
+    const up = await supabase.storage.from('hojas-vida').upload(path, file, { contentType: MIME_HV[ext] })
+    if (up.error) { setEnv(false); return setMsg('No se pudo subir el archivo: ' + up.error.message) }
+    const herr = [...f.herramientas, ...f.otras.split(',').map(x => x.trim()).filter(Boolean)]
+    const { error } = await supabase.rpc('postular', { p_nombre: f.nombre, p_documento: f.documento || null, p_email: f.email, p_telefono: f.telefono || null, p_ciudad: f.ciudad || null, p_titulo: f.titulo || null, p_nivel: f.nivel, p_experiencia: f.experiencia === '' ? null : Number(f.experiencia), p_area: f.area, p_herramientas: herr, p_dron: f.dron, p_viaje: f.viaje, p_aspiracion: f.aspiracion || null, p_mensaje: f.mensaje || null, p_enlace: f.enlace || null, p_acepta: f.acepta, p_path: path, p_archivo: file.name, p_hp: f.hp })
+    setEnv(false); if (error) return setMsg(error.message)
+    if (interno) registrar('Agregó hoja de vida', f.nombre); onListo()
+  }
+  return (
+    <form onSubmit={enviar}>
+      <div className="frm">
+        <label>Nombre completo *<input required value={f.nombre} onChange={set('nombre')} /></label><label>Documento de identidad<input value={f.documento} onChange={set('documento')} /></label>
+        <label>Correo electrónico *<input type="email" required value={f.email} onChange={set('email')} /></label><label>Teléfono o WhatsApp<input value={f.telefono} onChange={set('telefono')} /></label>
+        <label>Ciudad de residencia<input value={f.ciudad} onChange={set('ciudad')} /></label><label>Profesión u oficio<input value={f.titulo} onChange={set('titulo')} placeholder="ej. Ingeniero catastral y geodesta" /></label>
+        <label>Nivel de estudios<select value={f.nivel} onChange={set('nivel')}>{NIVELES_HV.map(n => <option key={n}>{n}</option>)}</select></label><label>Años de experiencia<input type="number" min="0" max="60" step="0.5" value={f.experiencia} onChange={set('experiencia')} /></label>
+        <label>Área de interés<select value={f.area} onChange={set('area')}>{AREAS_HV.map(n => <option key={n}>{n}</option>)}</select></label><label>Aspiración salarial (opcional)<input value={f.aspiracion} onChange={set('aspiracion')} /></label>
+      </div>
+      <b>Herramientas y conocimientos</b>
+      <div className="chkgrid">{HERR_HV.map(h => <label key={h} className="chk"><input type="checkbox" checked={f.herramientas.includes(h)} onChange={e => setF(x => ({ ...x, herramientas: e.target.checked ? [...x.herramientas, h] : x.herramientas.filter(y => y !== h) }))} /> {h}</label>)}</div>
+      <label className="et">Otras herramientas (separadas por coma)<input value={f.otras} onChange={set('otras')} /></label>
+      <label className="chk"><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /> Tengo licencia o certificación de piloto de drones</label>
+      <label className="chk"><input type="checkbox" checked={f.viaje} onChange={e => setF({ ...f, viaje: e.target.checked })} /> Tengo disponibilidad para viajar a campo</label>
+      <label className="et">Enlace de LinkedIn o portafolio (opcional)<input value={f.enlace} onChange={set('enlace')} /></label>
+      <label className="et">Cuéntanos brevemente por qué quieres trabajar con nosotros (opcional)<textarea rows={3} value={f.mensaje} onChange={set('mensaje')} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 6 }} /></label>
+      <label className="et">Hoja de vida (PDF, DOC o DOCX, máximo 5 MB) *<input type="file" accept=".pdf,.doc,.docx" onChange={e => setFile(e.target.files[0] || null)} /></label>
+      <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.hp} onChange={set('hp')} />
+      {!interno && <label className="chk"><input type="checkbox" checked={f.acepta} onChange={e => setF({ ...f, acepta: e.target.checked })} /> Autorizo a Ecogis Geomatic S.A.S. a recolectar, almacenar y usar mis datos personales y mi hoja de vida para procesos de selección y para contactarme sobre oportunidades laborales, conforme a la Ley 1581 de 2012. Puedo solicitar su actualización o eliminación en cualquier momento.</label>}
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn" disabled={env}>{env ? 'Enviando…' : interno ? 'Guardar hoja de vida' : 'Enviar hoja de vida'}</button></div>
+    </form>
+  )
+}
+
+function EmpleoPublico() {
+  const [ok, setOk] = useState(false)
+  return (
+    <PubLayout>
+      {ok ? <div className="vacio"><b>Recibimos tu hoja de vida</b><p>Gracias por tu interés en Ecogis Geomatic S.A.S. Si tu perfil se ajusta a una oportunidad, te contactaremos.</p></div> : <>
+        <h2>Trabaja con Ecogis Geomatic</h2>
+        <p className="muted">Hacemos levantamientos topográficos y geodésicos, fotogrametría con drones, sistemas de información geográfica, percepción remota y cartografía. Déjanos tu hoja de vida.</p>
+        <p className="muted">Por favor no incluyas datos sensibles (salud, religión, afiliación política) ni copias de documentos de identidad.</p>
+        <FormHV onListo={() => setOk(true)} /></>}
+    </PubLayout>
+  )
+}
+
+function FichaCandidato({ c, admin, onClose, onChange, onAbrir }) {
+  const [e, setE] = useState({ estado: c.estado, calificacion: c.calificacion || 0, notas: c.notas || '' }), [doc, setDoc] = useState(null), [prev, setPrev] = useState(false), [msg, setMsg] = useState('')
+  useEffect(() => { if (c.document_id) supabase.from('documents').select('*').eq('id', c.document_id).maybeSingle().then(({ data }) => setDoc(data)) }, [c.document_id])
+  const guardar = async () => {
+    const d = { estado: e.estado, calificacion: e.calificacion || null, notas: e.notas || null, actualizado_at: new Date().toISOString() }
+    if (c.estado === 'nuevo' && e.estado !== 'nuevo' && !c.primera_respuesta_at) d.primera_respuesta_at = d.actualizado_at
+    const { error } = await supabase.from('candidatos').update(d).eq('id', c.id); if (error) return setMsg(error.message)
+    registrar('Actualizó candidato', `${c.nombre} → ${EST_HV[e.estado]}`); onChange(); onClose()
+  }
+  const borrar = async () => {
+    if (!(await dlg.confirmar({ titulo: 'Eliminar candidato definitivamente', mensaje: `Se eliminará a ${c.nombre} y su hoja de vida de forma permanente. No se puede deshacer.`, confirmarTexto: 'Eliminar definitivamente', peligro: true, icono: 'trash' }))) return
+    if (c.document_id) { const r = await supabase.from('documents').delete().eq('id', c.document_id); if (r.error) return setMsg(r.error.message) }
+    const { error } = await supabase.from('candidatos').delete().eq('id', c.id); if (error) return setMsg(error.message)
+    if (doc?.path) await supabase.storage.from('hojas-vida').remove([doc.path])
+    registrar('Eliminó candidato', c.nombre); onChange(); onClose()
+  }
+  const saludo = encodeURIComponent(`Hola ${c.nombre.split(' ')[0]}, te escribimos de Ecogis Geomatic S.A.S. sobre tu hoja de vida.`)
+  const D = ([k, v]) => v ? <div key={k} className="kv"><span>{k}</span><b style={{ textAlign: 'right' }}>{v}</b></div> : null
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={x => x.stopPropagation()}>
+      <h3>{c.nombre}</h3><p className="muted">{c.titulo || 'Sin profesión indicada'} · {c.ciudad || 'Ciudad no indicada'} · recibida el {fecha(c.created_at)}{c.postulaciones > 1 ? ` · se postuló ${c.postulaciones} veces` : ''}</p>
+      <div className="cols2" style={{ marginTop: 10 }}>
+        <div>{[['Área de interés', c.area], ['Nivel de estudios', c.nivel], ['Experiencia', c.experiencia != null ? c.experiencia + ' años' : ''], ['Herramientas', (c.herramientas || []).join(', ')], ['Piloto de drones', c.licencia_dron ? 'Sí' : 'No'], ['Disponibilidad para viajar', c.disponibilidad_viaje ? 'Sí' : 'No'], ['Aspiración', c.aspiracion], ['Documento', c.documento], ['Origen', c.origen === 'formulario' ? 'Formulario público' : 'Cargada por el equipo']].map(D)}</div>
+        <div>{[['Correo', c.email], ['Teléfono', c.telefono]].map(D)}{c.enlace && <div className="kv"><span>Enlace</span><a href={c.enlace} target="_blank" rel="noopener noreferrer">Abrir</a></div>}{c.mensaje && <p className="com"><small>Mensaje del candidato</small>{c.mensaje}</p>}</div>
+      </div>
+      <div className="lnk">{doc && <button className="btn" onClick={() => setPrev(true)}>Ver hoja de vida</button>}{doc && <button className="btn ghost" onClick={() => { onClose(); onAbrir(doc.folder_id) }}>Abrir carpeta</button>}
+        {c.telefono && <a className="btn ghost" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${tel57(c.telefono)}?text=${saludo}`}>WhatsApp</a>}<a className="btn ghost" href={`mailto:${c.email}?subject=${encodeURIComponent('Ecogis Geomatic S.A.S.')}&body=${saludo}`}>Correo</a></div>
+      <div className="frm"><label>Estado del proceso<select value={e.estado} onChange={x => setE({ ...e, estado: x.target.value })}>{Object.entries(EST_HV).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Calificación interna<span className="estr">{[1, 2, 3, 4, 5].map(n => <button type="button" key={n} className={'est5' + (e.calificacion >= n ? ' on' : '')} onClick={() => setE({ ...e, calificacion: e.calificacion === n ? 0 : n })}>★</button>)}</span></label></div>
+      <label className="et">Notas internas (solo Talento Humano)<textarea rows={3} value={e.notas} onChange={x => setE({ ...e, notas: x.target.value })} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 6 }} /></label>
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact">{admin && <button className="chip no" onClick={borrar}>Eliminar definitivamente</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div>
+      {prev && doc && <Preview d={doc} onClose={() => setPrev(false)} />}
+    </div></div>
+  )
+}
+
+function ResumenHV({ l }) {
+  const ahora = Date.now(), dias = d => (ahora - new Date(d)) / 864e5
+  const cuenta = (fn, orden) => { const m = {}; l.forEach(x => [].concat(fn(x)).forEach(k => { if (k) m[k] = (m[k] || 0) + 1 })); return orden ? orden.filter(k => m[k]).map(k => [EST_HV[k] || k, m[k]]) : Object.entries(m).sort((a, b) => b[1] - a[1]) }
+  const barras = (t, datos, max = 8) => <section className="card"><h3>{t}</h3>{!datos.length ? <p className="muted">Sin datos.</p> : datos.slice(0, max).map(([k, v]) => <div key={k} className="barfila"><span title={k}>{k}</span><div className="barbg"><i style={{ width: (v / Math.max(...datos.slice(0, max).map(x => x[1]))) * 100 + '%' }} /></div><b>{v}</b></div>)}</section>
+  const meses = Array.from({ length: 6 }, (_, i) => { const d = new Date(); d.setMonth(d.getMonth() - 5 + i); return d.toISOString().slice(0, 7) })
+  const porMes = meses.map(m => [m, l.filter(x => (x.created_at || '').slice(0, 7) === m).length])
+  const resp = l.filter(x => x.primera_respuesta_at).map(x => (new Date(x.primera_respuesta_at) - new Date(x.created_at)) / 864e5), avgResp = resp.length ? resp.reduce((a, b) => a + b, 0) / resp.length : null
+  const exp = l.filter(x => x.experiencia != null), avgExp = exp.length ? exp.reduce((a, x) => a + Number(x.experiencia), 0) / exp.length : null
+  const proceso = l.filter(x => ['en_revision', 'preseleccionado', 'entrevista'].includes(x.estado)).length, avanz = l.filter(x => ['preseleccionado', 'entrevista', 'contratado'].includes(x.estado)).length
+  const K = (n, t, sub) => <div className="kpi" style={{ cursor: 'default' }}><b>{n}</b><span>{t}</span>{sub && <small>{sub}</small>}</div>
+  return (
+    <div>
+      <div className="kpis">{K(l.length, 'Hojas de vida en el banco')}{K(l.filter(x => dias(x.created_at) <= 30).length, 'Recibidas en 30 días')}{K(proceso, 'En proceso', `${l.filter(x => x.estado === 'nuevo').length} sin revisar`)}{K(l.filter(x => x.estado === 'contratado').length, 'Contratadas')}
+        {K(l.length ? Math.round((avanz / l.length) * 100) + ' %' : '—', 'Llegan a preselección')}{K(avgResp != null ? avgResp.toFixed(1) + ' días' : '—', 'Primera respuesta (promedio)')}{K(l.length ? Math.round((l.filter(x => x.licencia_dron).length / l.length) * 100) + ' %' : '—', 'Con licencia de dron')}{K(avgExp != null ? avgExp.toFixed(1) + ' años' : '—', 'Experiencia promedio')}</div>
+      <div className="cols2">
+        {barras('Embudo del proceso', cuenta(x => x.estado, Object.keys(EST_HV)), 7)}{barras('Por área de interés', cuenta(x => x.area), 13)}
+        {barras('Postulaciones por mes', porMes, 6)}{barras('Por nivel de estudios', cuenta(x => x.nivel))}{barras('Herramientas más frecuentes', cuenta(x => x.herramientas || []), 10)}{barras('Por ciudad', cuenta(x => x.ciudad))}
+        {barras('Por origen', cuenta(x => (x.origen === 'formulario' ? 'Formulario público' : 'Cargadas por el equipo')))}
+      </div>
+    </div>
+  )
+}
+
+function BancoHV({ perfil, onAbrir }) {
+  const admin = perfil.rol === 'admin'
+  const [l, setL] = useState(null), [tab, setTab] = useState('lista'), [sel, setSel] = useState(null), [nuevo, setNuevo] = useState(false), [ok, setOk] = useState(false), [msg, setMsg] = useState('')
+  const [f, setF] = useState({ q: '', area: '', estado: '', nivel: '', dron: false, viejos: false, orden: 'recientes' })
+  const cargar = useCallback(async () => { const { data } = await supabase.from('candidatos').select('*').order('created_at', { ascending: false }).limit(5000); setL(data || []) }, [])
+  useEffect(() => { cargar() }, [cargar])
+  if (l === null) return <div className="panel solo"><Cargando texto="Cargando hojas de vida…" /></div>
+  const q = f.q.trim().toLowerCase(), hace12 = Date.now() - 365 * 864e5
+  let v = l.filter(x => (!q || [x.nombre, x.email, x.titulo, x.ciudad, ...(x.herramientas || [])].join(' ').toLowerCase().includes(q)) && (!f.area || x.area === f.area) && (!f.estado || x.estado === f.estado) && (!f.nivel || x.nivel === f.nivel) && (!f.dron || x.licencia_dron) && (!f.viejos || new Date(x.actualizado_at) < hace12))
+  v = [...v].sort((a, b) => f.orden === 'experiencia' ? (b.experiencia || 0) - (a.experiencia || 0) : f.orden === 'calificacion' ? (b.calificacion || 0) - (a.calificacion || 0) : 0)
+  const enlace = `${window.location.origin}/?empleo=1`, viejos = l.filter(x => new Date(x.actualizado_at) < hace12).length
+  const exportar = async () => {
+    try {
+      await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX')
+      const filas = v.map(x => ({ Nombre: x.nombre, Documento: x.documento || '', Correo: x.email, 'Teléfono': x.telefono || '', Ciudad: x.ciudad || '', 'Profesión': x.titulo || '', Nivel: x.nivel || '', 'Experiencia (años)': x.experiencia ?? '', 'Área': x.area, Herramientas: (x.herramientas || []).join(', '), 'Piloto de drones': x.licencia_dron ? 'Sí' : 'No', 'Puede viajar': x.disponibilidad_viaje ? 'Sí' : 'No', Estado: EST_HV[x.estado], 'Calificación': x.calificacion || '', Origen: x.origen, Recibida: fecha(x.created_at) }))
+      const wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(filas), 'Hojas de vida'); window.XLSX.writeFile(wb, `Banco-Hojas-de-Vida_${hoyStr().replaceAll('-', '')}.xlsx`); registrar('Exportó el banco de hojas de vida', `${filas.length} registros`)
+    } catch { setMsg('No se pudo generar el Excel.') }
+  }
+  const sf = k => e => setF({ ...f, [k]: e.target.value })
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Banco de hojas de vida</h2><p className="muted">Acceso restringido a Talento Humano y administradores. Las hojas de vida se archivan solas en 06_TALENTO-HUMANO / 02_Hojas-de-Vida, ordenadas por área.</p></div>
+        <div className="lnk" style={{ marginTop: 0 }}><button className="btn" onClick={() => setNuevo(true)}>+ Agregar hoja de vida</button><button className="btn ghost" onClick={exportar}>Exportar Excel</button></div></div>
+      <div className="lnk" style={{ marginTop: 0 }}><input readOnly value={enlace} onFocus={e => e.target.select()} /><button className="btn ghost" onClick={async () => { await navigator.clipboard.writeText(enlace); setOk(true) }}>{ok ? 'Copiado' : 'Copiar enlace del formulario'}</button></div>
+      <small>Publica este enlace en tus redes o envíalo a quien quiera postularse. Revisa con tu abogado el texto de autorización de datos antes de difundirlo.</small>
+      {msg && <p className="msg">{msg}</p>}
+      <div className="seg" style={{ width: 'fit-content', margin: '16px 0 12px' }}><button className={tab === 'lista' ? 'on' : ''} onClick={() => setTab('lista')}>Candidatos ({l.length})</button><button className={tab === 'res' ? 'on' : ''} onClick={() => setTab('res')}>Métricas</button></div>
+      {tab === 'res' ? <ResumenHV l={l} /> : <>
+        <div className="bar2"><input placeholder="Buscar por nombre, profesión, ciudad o herramienta" value={f.q} onChange={sf('q')} style={{ flex: 1, minWidth: 220 }} />
+          <select value={f.area} onChange={sf('area')}><option value="">Todas las áreas</option>{AREAS_HV.map(a => <option key={a}>{a}</option>)}</select>
+          <select value={f.estado} onChange={sf('estado')}><option value="">Todos los estados</option>{Object.entries(EST_HV).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select>
+          <select value={f.nivel} onChange={sf('nivel')}><option value="">Todo nivel</option>{NIVELES_HV.map(a => <option key={a}>{a}</option>)}</select>
+          <select value={f.orden} onChange={sf('orden')}><option value="recientes">Más recientes</option><option value="experiencia">Mayor experiencia</option><option value="calificacion">Mejor calificados</option></select></div>
+        <div className="lnk" style={{ marginTop: 0 }}><label className="chk" style={{ margin: 0 }}><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /> Solo con licencia de dron</label>
+          <label className="chk" style={{ margin: 0 }}><input type="checkbox" checked={f.viejos} onChange={e => setF({ ...f, viejos: e.target.checked })} /> Sin actualizar hace más de 12 meses ({viejos})</label></div>
+        {!v.length ? <div className="vacio"><b>{l.length ? 'Ningún candidato coincide' : 'Aún no hay hojas de vida'}</b><p>{l.length ? 'Cambia los filtros.' : 'Comparte el enlace del formulario o agrega una manualmente.'}</p></div> : <div className="tabla-w" style={{ marginTop: 10 }}><table>
+          <thead><tr><th>Candidato</th><th>Área</th><th>Profesión</th><th>Exp.</th><th>Ciudad</th><th>Estado</th><th>Calif.</th><th>Recibida</th></tr></thead>
+          <tbody>{v.map(x => <tr key={x.id} className="clic" onClick={() => setSel(x)}><td><b>{x.nombre}</b><small>{x.email}</small></td><td>{x.area}</td><td>{x.titulo}<small>{x.nivel}</small></td><td>{x.experiencia != null ? x.experiencia + ' a' : ''}</td><td>{x.ciudad}</td>
+            <td><span className={'est ' + CLASE_HV[x.estado]} style={{ marginLeft: 0 }}>{EST_HV[x.estado]}</span></td><td className="estr-t">{x.calificacion ? estrellas(x.calificacion) : ''}</td><td>{fecha(x.created_at)}</td></tr>)}</tbody></table></div>}</>}
+      {sel && <FichaCandidato c={sel} admin={admin} onClose={() => setSel(null)} onChange={cargar} onAbrir={onAbrir} />}
+      {nuevo && <div className="modal" onClick={() => setNuevo(false)}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={e => e.stopPropagation()}><h3>Agregar hoja de vida</h3><p className="muted">Para hojas de vida que llegaron por correo o WhatsApp.</p><FormHV interno onListo={() => { setNuevo(false); cargar() }} /></div></div>}
+    </div>
+  )
+}
+
+function Respaldo() {
+  const [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
+  const bajar = async () => {
+    setEnv(true); setMsg('Reuniendo la información…')
+    const tablas = ['folders', 'documents', 'candidatos', 'proyectos', 'tareas', 'equipos', 'equipo_eventos', 'reservas', 'habilitantes', 'oportunidades', 'reportes_campo', 'aprobaciones', 'firmas_solicitudes', 'pqrs', 'encuestas', 'eventos_sgi', 'links', 'grupos', 'grupo_miembros', 'profiles', 'activity']
+    try {
+      await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX'); const wb = window.XLSX.utils.book_new()
+      for (const t of tablas) {
+        const { data } = await supabase.from(t).select('*').limit(20000)
+        const filas = (data || []).map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'object' && v !== null ? JSON.stringify(v).slice(0, 3000) : v])))
+        window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(filas.length ? filas : [{ info: 'sin registros' }]), t.slice(0, 31))
+      }
+      window.XLSX.writeFile(wb, `Respaldo-Ecogis_${hoyStr().replaceAll('-', '')}.xlsx`); registrar('Descargó respaldo', ''); setMsg('Respaldo descargado.')
+    } catch (e) { setMsg('No se pudo generar el respaldo: ' + (e.message || e)) }
+    setEnv(false)
+  }
+  return (
+    <div className="panel solo"><div className="head"><div><h2>Respaldo</h2><p className="muted">Copia de la información de la página en un archivo de Excel.</p></div></div>
+      <p>Incluye carpetas, archivos (datos, no el contenido), proyectos, tareas, equipos, reservas, habilitantes, oportunidades, reportes de campo, aprobaciones, firmas, PQRS, usuarios y actividad.</p>
+      <p className="muted">No incluye el contenido de los archivos: para eso usa <b>Descargar como ZIP</b> en cada carpeta y revisa las copias automáticas que ofrece tu plan de Supabase. Se recomienda descargar este respaldo cada semana y guardarlo fuera de la página.</p>
+      <div className="lnk"><button className="btn" disabled={env} onClick={bajar}>{env ? 'Generando…' : 'Descargar respaldo (Excel)'}</button></div>{msg && <p className="msg ok">{msg}</p>}</div>
+  )
+}
+
+function NuevaClave({ onListo }) {
+  const [p, setP] = useState(''), [msg, setMsg] = useState('')
+  const guardar = async e => { e.preventDefault(); const { error } = await supabase.auth.updateUser({ password: p }); if (error) setMsg(error.message); else onListo() }
+  return <div className="auth"><form onSubmit={guardar} className="auth-box"><Logo /><h2>Crea tu nueva contraseña</h2>
+    <input type="password" minLength={6} required placeholder="Nueva contraseña (mínimo 6)" value={p} onChange={e => setP(e.target.value)} />
+    <button className="btn">Guardar contraseña</button>{msg && <p className="msg">{msg}</p>}</form></div>
+}
+
+function Permisos({ f, onClose, onChange }) {
+  const [users, setUsers] = useState([]), [acc, setAcc] = useState([]), [priv, setPriv] = useState(!!f.restringida), [gs, setGs] = useState([]), [ga, setGa] = useState([])
+  const cargar = useCallback(async () => {
+    const { data: u } = await supabase.from('profiles').select('id,nombre,email,rol').eq('activo', true).order('nombre'); setUsers(u || [])
+    const { data: a } = await supabase.from('folder_access').select('user_id').eq('folder_id', f.id); setAcc((a || []).map(x => x.user_id))
+    const { data: g } = await supabase.from('grupos').select('*').order('nombre'); setGs(g || [])
+    const { data: gg } = await supabase.from('folder_access_grupos').select('grupo_id').eq('folder_id', f.id); setGa((gg || []).map(x => x.grupo_id))
+  }, [f.id])
+  useEffect(() => { cargar() }, [cargar])
+  const alternar = async () => {
+    const { error } = await supabase.from('folders').update({ restringida: !priv }).eq('id', f.id); if (error) return
+    setPriv(!priv); registrar(!priv ? 'Hizo privada la carpeta' : 'Quitó la privacidad de la carpeta', f.nombre); onChange()
+  }
+  const dar = async (u, on) => {
+    if (on) await supabase.from('folder_access').insert({ folder_id: f.id, user_id: u.id }); else await supabase.from('folder_access').delete().eq('folder_id', f.id).eq('user_id', u.id)
+    registrar(on ? 'Dio acceso' : 'Quitó acceso', `${f.nombre} → ${u.nombre || u.email}`); cargar()
+  }
+  const darG = async (g, on) => { if (on) await supabase.from('folder_access_grupos').insert({ folder_id: f.id, grupo_id: g.id }); else await supabase.from('folder_access_grupos').delete().eq('folder_id', f.id).eq('grupo_id', g.id); registrar(on ? 'Dio acceso a grupo' : 'Quitó acceso a grupo', `${f.nombre} → ${g.nombre}`); cargar() }
+  const miembros = users.filter(u => u.rol !== 'admin')
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>Permisos: {f.nombre}</h3>
+      <label className="chk"><input type="checkbox" checked={priv} onChange={alternar} /> Carpeta privada: solo las personas marcadas y los administradores</label>
+      <p className="muted">Aplica también a todas sus subcarpetas y archivos.</p>
+      {priv && <div className="plist">{miembros.map(u => <label key={u.id} className="prow chk"><input type="checkbox" checked={acc.includes(u.id)} onChange={e => dar(u, e.target.checked)} /> {u.nombre || u.email}</label>)}{!miembros.length && <p className="muted">Aún no hay miembros activos.</p>}</div>}
+      {priv && <><b>Áreas con acceso</b><div className="plist">{gs.map(g => <label key={g.id} className="prow chk"><input type="checkbox" checked={ga.includes(g.id)} onChange={e => darG(g, e.target.checked)} /> {g.nombre}</label>)}{!gs.length && <p className="muted">Crea áreas en Usuarios y áreas.</p>}</div></>}
+      <div className="dact"><button className="btn" onClick={onClose}>Listo</button></div>
+    </div></div>
+  )
+}
+
+function Papelera({ perfil }) {
+  const [fs, setFs] = useState([]), [ds, setDs] = useState([]), [msg, setMsg] = useState('')
+  const cargar = useCallback(async () => {
+    const { data: f } = await supabase.from('folders').select('*'); const { data: d } = await supabase.from('documents').select('*').not('deleted_at', 'is', null)
+    setFs(f || []); setDs(d || [])
+  }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const raizF = fs.filter(f => f.deleted_at && !(fs.find(x => x.id === f.parent_id)?.deleted_at === f.deleted_at))
+  const raizD = ds.filter(d => fs.find(x => x.id === d.folder_id)?.deleted_at !== d.deleted_at)
+  const dias = ts => 30 - Math.floor((Date.now() - new Date(ts)) / 864e5)
+  const sub = (id, ts) => [id, ...fs.filter(f => f.parent_id === id && f.deleted_at === ts).flatMap(f => sub(f.id, ts))]
+  const restaurar = async (t, x) => {
+    setMsg('')
+    if (t === 'd') {
+      const vivo = !x.folder_id || fs.some(f => f.id === x.folder_id && !f.deleted_at)
+      const { error } = await supabase.from('documents').update({ deleted_at: null, ...(vivo ? {} : { folder_id: null }) }).eq('id', x.id); if (error) return setMsg(error.message)
+    } else {
+      const ids = sub(x.id, x.deleted_at), padreVivo = !x.parent_id || fs.some(f => f.id === x.parent_id && !f.deleted_at)
+      const { error } = await supabase.from('folders').update({ deleted_at: null }).in('id', ids).eq('deleted_at', x.deleted_at); if (error) return setMsg(error.message)
+      if (!padreVivo) await supabase.from('folders').update({ parent_id: null }).eq('id', x.id)
+      await supabase.from('documents').update({ deleted_at: null }).in('folder_id', ids).eq('deleted_at', x.deleted_at)
+    }
+    registrar('Restauró', x.nombre); cargar()
+  }
+  const eliminar = async (t, x, auto) => {
+    if (!auto && !(await dlg.confirmar({ titulo: 'Eliminar para siempre', mensaje: `¿Eliminar "${x.nombre}" para siempre? No se puede deshacer.`, confirmarTexto: 'Eliminar definitivamente', peligro: true, icono: 'trash' }))) return
+    setMsg(''); let paths = []
+    if (t === 'd') {
+      paths = [x.path]; const { data: vs } = await supabase.from('document_versions').select('path').eq('document_id', x.id); paths.push(...(vs || []).map(r => r.path))
+    } else {
+      const ids = sub(x.id, x.deleted_at); const { data } = await supabase.from('documents').select('id,path').in('folder_id', ids)
+      paths = (data || []).map(r => r.path)
+      const { data: vs } = await supabase.from('document_versions').select('path').in('document_id', (data || []).map(r => r.id)); paths.push(...(vs || []).map(r => r.path))
+    }
+    const { error } = await supabase.from(t === 'd' ? 'documents' : 'folders').delete().eq('id', x.id); if (error) return setMsg(error.message)
+    if (paths.length) { const hv = paths.filter(x => x.startsWith('hv/')), otros = paths.filter(x => !x.startsWith('hv/')); if (otros.length) await supabase.storage.from('documentos').remove(otros); if (hv.length) await supabase.storage.from('hojas-vida').remove(hv) }
+    registrar('Eliminó definitivamente', x.nombre); if (!auto) cargar()
+  }
+  const vaciarVencidos = async () => {
+    const v = [...raizF.filter(f => dias(f.deleted_at) < 0).map(f => ['f', f]), ...raizD.filter(d => dias(d.deleted_at) < 0).map(d => ['d', d])]
+    if (!v.length) return setMsg('No hay elementos vencidos.')
+    if (!(await dlg.confirmar({ titulo: 'Vaciar elementos vencidos', mensaje: `¿Eliminar para siempre ${v.length} elemento(s) con más de 30 días en la papelera? No se puede deshacer.`, confirmarTexto: 'Eliminar para siempre', peligro: true, icono: 'trash' }))) return
+    for (const [t, x] of v) await eliminar(t, x, true)
+    cargar()
+  }
+  const fila = (t, x) => <tr key={t + x.id}><td>{x.nombre}</td><td>{t === 'f' ? 'Carpeta' : 'Archivo'}</td><td>{fecha(x.deleted_at)}</td><td>{dias(x.deleted_at) >= 0 ? `${dias(x.deleted_at)} días` : 'Vencido'}</td>
+    <td><button className="chip si" onClick={() => restaurar(t, x)}>Restaurar</button> <button className="chip no" onClick={() => eliminar(t, x)}>Eliminar para siempre</button></td></tr>
+  return (
+    <div className="panel solo"><h2>Papelera</h2><p className="muted">Lo que eliminas queda aquí y puedes restaurarlo. Pasados 30 días se considera vencido y un administrador puede eliminarlo para siempre.</p>
+      {perfil.rol === 'admin' && <button className="btn ghost" onClick={vaciarVencidos}>Vaciar vencidos (más de 30 días)</button>}
+      {msg && <p className="msg">{msg}</p>}
+      {!raizF.length && !raizD.length ? <div className="vacio">La papelera está vacía</div>
+        : <table><thead><tr><th>Nombre</th><th>Tipo</th><th>Eliminado</th><th>Quedan</th><th /></tr></thead><tbody>{raizF.map(f => fila('f', f))}{raizD.map(d => fila('d', d))}</tbody></table>}
+    </div>
+  )
+}
+
+function Actividad() {
+  const [l, setL] = useState([])
+  useEffect(() => { supabase.from('activity').select('*').order('created_at', { ascending: false }).limit(300).then(({ data }) => setL(data || [])) }, [])
+  return (
+    <div className="panel solo"><h2>Registro de actividad</h2><p className="muted">Últimos 300 movimientos hechos desde la página.</p>
+      <table><thead><tr><th>Fecha</th><th>Persona</th><th>Acción</th><th>Detalle</th></tr></thead>
+        <tbody>{l.map(a => <tr key={a.id}><td>{new Date(a.created_at).toLocaleString('es-CO')}</td><td>{a.user_nombre}</td><td>{a.accion}</td><td>{a.detalle}</td></tr>)}</tbody></table>
+    </div>
+  )
+}
+
+function Ficha({ d, onClose, onChange }) {
+  const [f, setF] = useState({ codigo: d.codigo || '', version: d.version || '1.0', estado: d.estado || 'vigente', categoria: d.categoria || 'Otro', etiquetas: (d.etiquetas || []).join(', '), vence_at: d.vence_at || '', revision_meses: d.revision_meses ?? '', revisado: false })
+  const [vs, setVs] = useState([]), [msg, setMsg] = useState('')
+  useEffect(() => { supabase.from('document_versions').select('*').eq('document_id', d.id).order('created_at', { ascending: false }).then(({ data }) => setVs(data || [])) }, [d.id])
+  const guardar = async () => {
+    const { error } = await supabase.from('documents').update(payloadDoc(f, d)).eq('id', d.id); if (error) return setMsg(error.message)
+    registrar('Actualizó propiedades', `${d.nombre} · v${f.version} · ${ESTADOS[f.estado]}`); onChange(); onClose()
+  }
+  const bajar = async v => { const u = await signed(v.path, v.nombre); if (u) { registrar('Descargó versión anterior', `${v.nombre} v${v.version}`); window.open(u, '_blank') } }
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>Propiedades: {d.nombre}</h3>
+      <div className="frm">
+        <label>Código del documento<input placeholder="ej. PR-GP-002" value={f.codigo} onChange={set('codigo')} /></label>
+        <label>Versión<input value={f.version} onChange={set('version')} /></label>
+        <label>Estado<select value={f.estado} onChange={set('estado')}>{Object.entries(ESTADOS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Tipo de documento<select value={f.categoria} onChange={set('categoria')}>{TIPOS.map(t => <option key={t}>{t}</option>)}</select></label>
+      </div>
+      <div className="frm"><label>Vence el (si aplica)<input type="date" value={f.vence_at} onChange={set('vence_at')} /></label><label>Revisar cada (meses)<input type="number" min="1" max="60" placeholder="ej. 12" value={f.revision_meses} onChange={set('revision_meses')} /></label></div>
+      {f.revision_meses !== '' && <label className="chk"><input type="checkbox" checked={f.revisado} onChange={e => setF({ ...f, revisado: e.target.checked })} /> Lo revisé hoy: reiniciar la próxima revisión{d.proxima_revision ? ` (actual: ${d.proxima_revision})` : ''}</label>}
+      <label className="et">Etiquetas (separadas por coma)<input placeholder="ej. catastro, valledupar, 2026" value={f.etiquetas} onChange={set('etiquetas')} /></label>
+      {vs.length > 0 && <><b>Versiones anteriores</b>{vs.map(v => <div className="lnk" key={v.id}><span>v{v.version} · reemplazada el {fecha(v.created_at)} · {fmt(v.tamano)}</span><button className="btn ghost" onClick={() => bajar(v)}>Descargar</button></div>)}</>}
+      {msg && <p className="msg">{msg}</p>}
+      <Aprobacion d={d} onChange={onChange} />
+      <Comentarios tipo="d" id={d.id} />
+      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div>
+    </div></div>
+  )
+}
+
+const EST_P = { propuesta: 'Propuesta', contratado: 'Contratado', ejecucion: 'En ejecución', entregado: 'Entregado', suspendido: 'Suspendido', cerrado: 'Cerrado' }
+const EST_EQ = { operativo: 'Operativo', mantenimiento: 'En mantenimiento', baja: 'De baja' }
+const EV_EQ = { calibracion: 'Calibración', mantenimiento: 'Mantenimiento', reparacion: 'Reparación', incidente: 'Incidente', asignacion: 'Asignación' }
+const EV = { no_conformidad: 'No conformidad', accidente: 'Accidente / incidente', capacitacion_programada: 'Capacitación programada', capacitacion_ejecutada: 'Capacitación ejecutada' }
+const TIPOS_EQ = ['GNSS', 'Estación total', 'Dron', 'Nivel', 'Computador', 'Vehículo', 'Otro']
+const semaforo = f => { if (!f) return ['', '—']; const d = Math.ceil((new Date(f) - new Date()) / 864e5); return [d < 0 ? 'rojo' : d <= 30 ? 'amar' : 'verde', d < 0 ? `Vencido hace ${-d} d` : `${d} días`] }
+
+function Comentarios({ tipo, id }) {
+  const [l, setL] = useState([]), [t, setT] = useState('')
+  const cargar = useCallback(async () => { const { data } = await supabase.from('comentarios').select('*').eq('item_type', tipo).eq('item_id', id).order('created_at'); setL(data || []) }, [tipo, id])
+  useEffect(() => { cargar() }, [cargar])
+  const enviar = async () => { if (!t.trim() || !ACTOR) return; await supabase.from('comentarios').insert({ item_type: tipo, item_id: id, user_id: ACTOR.id, user_nombre: ACTOR.nombre || ACTOR.email, texto: t.trim() }); setT(''); cargar() }
+  return (
+    <div className="coms"><b>Comentarios</b>
+      {l.map(c => <div key={c.id} className="com"><small>{c.user_nombre} · {new Date(c.created_at).toLocaleString('es-CO')}{(ACTOR?.rol === 'admin' || ACTOR?.id === c.user_id) && <button className="x2" title="Borrar" onClick={async () => { await supabase.from('comentarios').delete().eq('id', c.id); cargar() }}>×</button>}</small><p>{c.texto}</p></div>)}
+      <div className="lnk"><input placeholder="Escribe un comentario…" value={t} onChange={e => setT(e.target.value)} onKeyDown={e => e.key === 'Enter' && enviar()} /><button className="btn" onClick={enviar}>Enviar</button></div>
+    </div>
+  )
+}
+
+function FichaProyecto({ p, admin, onClose, onChange, onAbrir }) {
+  const [f, setF] = useState({ nombre: p.nombre, cliente: p.cliente || '', responsable: p.responsable || '', estado: p.estado, fecha_inicio: p.fecha_inicio || '', fecha_fin_prevista: p.fecha_fin_prevista || '', fecha_entrega_real: p.fecha_entrega_real || '', satisfaccion: p.satisfaccion ?? '', descripcion: p.descripcion || '' })
+  const [fin, setFin] = useState({ valor: '', costo: '' }), [msg, setMsg] = useState('')
+  useEffect(() => { if (admin) supabase.from('proyecto_finanzas').select('*').eq('proyecto_id', p.id).maybeSingle().then(({ data }) => data && setFin({ valor: data.valor ?? '', costo: data.costo ?? '' })) }, [p.id, admin])
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  const acta = async () => { setMsg('Generando acta…'); try { const d = await generarActa(p, ACTOR); registrar('Generó acta de entrega', p.codigo); setMsg(''); onClose(); onAbrir(d.folder_id) } catch (e) { setMsg('No se pudo generar el acta: ' + (e.message || e)) } }
+  const guardar = async () => {
+    const d = { ...f }; ['fecha_inicio', 'fecha_fin_prevista', 'fecha_entrega_real'].forEach(k => { if (!d[k]) d[k] = null }); d.satisfaccion = d.satisfaccion === '' ? null : Number(d.satisfaccion)
+    const { error } = await supabase.from('proyectos').update(d).eq('id', p.id); if (error) return setMsg(error.message)
+    if (admin) await supabase.from('proyecto_finanzas').upsert({ proyecto_id: p.id, valor: fin.valor === '' ? null : Number(fin.valor), costo: fin.costo === '' ? null : Number(fin.costo) })
+    registrar('Actualizó proyecto', `${p.codigo || ''} ${f.nombre}`); onChange(); onClose()
+  }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>{p.codigo} · {p.nombre}</h3>
+      <div className="frm">
+        <label>Nombre<input value={f.nombre} onChange={set('nombre')} /></label>
+        <label>Cliente<input value={f.cliente} onChange={set('cliente')} /></label>
+        <label>Responsable<input value={f.responsable} onChange={set('responsable')} /></label>
+        <label>Estado<select value={f.estado} onChange={set('estado')}>{Object.entries(EST_P).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Inicio<input type="date" value={f.fecha_inicio} onChange={set('fecha_inicio')} /></label>
+        <label>Entrega prevista<input type="date" value={f.fecha_fin_prevista} onChange={set('fecha_fin_prevista')} /></label>
+        <label>Entrega real<input type="date" value={f.fecha_entrega_real} onChange={set('fecha_entrega_real')} /></label>
+        <label>Satisfacción del cliente (0-100 %)<input type="number" min="0" max="100" value={f.satisfaccion} onChange={set('satisfaccion')} /></label>
+        {admin && <label>Valor del contrato ($)<input type="number" value={fin.valor} onChange={e => setFin({ ...fin, valor: e.target.value })} /></label>}
+        {admin && <label>Costo real ($)<input type="number" value={fin.costo} onChange={e => setFin({ ...fin, costo: e.target.value })} /></label>}
+      </div>
+      <label className="et">Descripción<input value={f.descripcion} onChange={set('descripcion')} /></label>
+      {msg && <p className="msg">{msg}</p>}
+      <EncuestasProyecto p={p} />
+      <Comentarios tipo="p" id={p.id} />
+      <div className="dact">{p.folder_id && <button className="btn ghost" onClick={() => { onClose(); onAbrir(p.folder_id) }}>Abrir carpeta</button>}{p.folder_id && <button className="btn ghost" onClick={acta}>Generar acta de entrega</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div>
+    </div></div>
+  )
+}
+
+function Proyectos({ perfil, onAbrir }) {
+  const [l, setL] = useState([]), [sel, setSel] = useState(null), [msg, setMsg] = useState('')
+  const admin = perfil.rol === 'admin'
+  const cargar = useCallback(async () => { const { data } = await supabase.from('proyectos').select('*').order('codigo', { ascending: false }); setL(data || []) }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const raiz = async () => (await supabase.from('folders').select('id').eq('nombre', '04_PROYECTOS').is('parent_id', null).is('deleted_at', null).maybeSingle()).data
+  const nuevo = async () => {
+    const pr = await pedirProyecto(); if (!pr) return
+    const { cliente, nombre } = pr
+    const r = await raiz(); const { data: hs } = r ? await supabase.from('folders').select('nombre').eq('parent_id', r.id) : { data: [] }
+    const { error } = await crearProyectoCompleto(r?.id || null, (hs || []).map(h => h.nombre), perfil, cliente, nombre)
+    if (error) setMsg(error.message); cargar()
+  }
+  const sincronizar = async () => {
+    const r = await raiz(); if (!r) return setMsg('No encontré la carpeta 04_PROYECTOS.')
+    const { data: fs } = await supabase.from('folders').select('id,nombre').eq('parent_id', r.id).is('deleted_at', null)
+    const nuevos = (fs || []).filter(f => /^\d{4}-\d{3}_/.test(f.nombre) && !l.some(x => x.folder_id === f.id))
+    if (!nuevos.length) return setMsg('Todo está al día: no hay carpetas sin ficha.')
+    await supabase.from('proyectos').insert(nuevos.map(f => { const [cod, cli, ...r2] = f.nombre.split('_'); return { folder_id: f.id, codigo: cod, cliente: (cli || '').replace(/-/g, ' '), nombre: r2.join(' ').replace(/-/g, ' ') || f.nombre, created_by: perfil.id } }))
+    setMsg(`Se crearon ${nuevos.length} ficha(s).`); cargar()
+  }
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Proyectos</h2><p className="muted">Tablero por estado. Haz clic en un proyecto para ver su ficha.</p></div>
+        <div className="lnk"><button className="btn" onClick={nuevo}>+ Nuevo proyecto</button>{admin && <button className="btn ghost" onClick={sincronizar}>Sincronizar con carpetas</button>}</div></div>
+      {msg && <p className="msg ok">{msg}</p>}
+      <div className="kan">{Object.entries(EST_P).map(([k, t]) => <div key={k} className="col"><b>{t} <span className="muted">({l.filter(p => p.estado === k).length})</span></b>
+        {l.filter(p => p.estado === k).map(p => <div key={p.id} className="pc" onClick={() => setSel(p)}><b>{p.codigo}</b> · {p.nombre}<small>{p.cliente}{p.responsable ? ' · ' + p.responsable : ''}</small>
+          {p.fecha_fin_prevista && <small className={k === 'ejecucion' && p.fecha_fin_prevista < hoyStr() ? 'rojo' : ''}>Entrega: {fecha(p.fecha_fin_prevista)}</small>}</div>)}</div>)}</div>
+      {sel && <FichaProyecto p={sel} admin={admin} onClose={() => setSel(null)} onChange={cargar} onAbrir={onAbrir} />}
+    </div>
+  )
+}
+
+function FichaEquipo({ e, admin, onClose, onChange }) {
+  const vacio = { codigo: '', nombre: '', tipo: 'GNSS', marca: '', modelo: '', serial: '', responsable: '', estado: 'operativo', fecha_adquisicion: '', proxima_calibracion: '', proximo_mantenimiento: '', vence_seguro: '', notas: '' }
+  const [f, setF] = useState({ ...vacio, ...Object.fromEntries(Object.entries(e).filter(([k, v]) => k in vacio && v != null)) })
+  const [ev, setEv] = useState([]), [msg, setMsg] = useState('')
+  const [nv, setNv] = useState({ tipo: 'calibracion', fecha: hoyStr(), detalle: '', proxima: '' })
+  const cargarEv = useCallback(async () => { if (e.id) { const { data } = await supabase.from('equipo_eventos').select('*').eq('equipo_id', e.id).order('fecha', { ascending: false }); setEv(data || []) } }, [e.id])
+  useEffect(() => { cargarEv() }, [cargarEv])
+  const set = k => x => setF({ ...f, [k]: x.target.value })
+  const limpiar = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, v === '' ? null : v]))
+  const guardar = async () => {
+    if (!f.nombre.trim()) return setMsg('El nombre es obligatorio.')
+    const { error } = e.id ? await supabase.from('equipos').update(limpiar(f)).eq('id', e.id) : await supabase.from('equipos').insert(limpiar(f))
+    if (error) return setMsg(error.message); registrar(e.id ? 'Actualizó equipo' : 'Creó equipo', f.nombre); onChange(); onClose()
+  }
+  const agregar = async () => {
+    if (!nv.detalle.trim()) return setMsg('Escribe el detalle del evento.')
+    await supabase.from('equipo_eventos').insert({ equipo_id: e.id, tipo: nv.tipo, fecha: nv.fecha, detalle: nv.detalle.trim(), created_by: ACTOR.id })
+    if (nv.tipo === 'calibracion') { await supabase.from('equipos').update({ ultima_calibracion: nv.fecha, proxima_calibracion: nv.proxima || null }).eq('id', e.id); setF({ ...f, proxima_calibracion: nv.proxima }) }
+    if (nv.tipo === 'mantenimiento') { await supabase.from('equipos').update({ ultimo_mantenimiento: nv.fecha, proximo_mantenimiento: nv.proxima || null }).eq('id', e.id); setF({ ...f, proximo_mantenimiento: nv.proxima }) }
+    setNv({ ...nv, detalle: '', proxima: '' }); registrar('Registró en hoja de vida', `${f.nombre}: ${EV_EQ[nv.tipo]}`); setMsg(''); cargarEv(); onChange()
+  }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={x => x.stopPropagation()}>
+      <h3>{e.id ? `Hoja de vida: ${e.nombre}` : 'Nuevo equipo'}</h3>
+      <fieldset disabled={!admin} className="fs"><div className="frm">
+        <label>Código interno<input placeholder="ej. GNSS-001" value={f.codigo} onChange={set('codigo')} /></label>
+        <label>Nombre<input value={f.nombre} onChange={set('nombre')} /></label>
+        <label>Tipo<select value={f.tipo} onChange={set('tipo')}>{TIPOS_EQ.map(t => <option key={t}>{t}</option>)}</select></label>
+        <label>Estado<select value={f.estado} onChange={set('estado')}>{Object.entries(EST_EQ).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Marca<input value={f.marca} onChange={set('marca')} /></label>
+        <label>Modelo<input value={f.modelo} onChange={set('modelo')} /></label>
+        <label>Serial<input value={f.serial} onChange={set('serial')} /></label>
+        <label>Responsable<input value={f.responsable} onChange={set('responsable')} /></label>
+        <label>Fecha de adquisición<input type="date" value={f.fecha_adquisicion} onChange={set('fecha_adquisicion')} /></label>
+        <label>Próxima calibración<input type="date" value={f.proxima_calibracion} onChange={set('proxima_calibracion')} /></label>
+        <label>Próximo mantenimiento<input type="date" value={f.proximo_mantenimiento} onChange={set('proximo_mantenimiento')} /></label>
+        <label>Vence seguro / licencia<input type="date" value={f.vence_seguro} onChange={set('vence_seguro')} /></label>
+      </div><label className="et">Notas<input value={f.notas} onChange={set('notas')} /></label></fieldset>
+      {e.id && <><b>Hoja de vida</b>
+        {admin && <div className="frm"><label>Evento<select value={nv.tipo} onChange={x => setNv({ ...nv, tipo: x.target.value })}>{Object.entries(EV_EQ).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <label>Fecha<input type="date" value={nv.fecha} onChange={x => setNv({ ...nv, fecha: x.target.value })} /></label>
+          <label>Detalle<input value={nv.detalle} onChange={x => setNv({ ...nv, detalle: x.target.value })} /></label>
+          <label>Próxima fecha (si aplica)<input type="date" value={nv.proxima} onChange={x => setNv({ ...nv, proxima: x.target.value })} /></label></div>}
+        {admin && <button className="btn ghost" onClick={agregar}>Agregar a la hoja de vida</button>}
+        {ev.map(v => <div key={v.id} className="com"><small>{fecha(v.fecha)} · {EV_EQ[v.tipo]}</small><p>{v.detalle}</p></div>)}</>}
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn ghost" onClick={onClose}>{admin ? 'Cancelar' : 'Cerrar'}</button>{admin && <button className="btn" onClick={guardar}>Guardar</button>}</div>
+    </div></div>
+  )
+}
+
+function Equipos({ perfil }) {
+  const [l, setL] = useState([]), [sel, setSel] = useState(null), admin = perfil.rol === 'admin'
+  const cargar = useCallback(async () => { const { data } = await supabase.from('equipos').select('*').order('codigo'); setL(data || []) }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const cel = f => { const [c, t] = semaforo(f); return <td><span className={'sem ' + c}>{t}</span></td> }
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Equipos</h2><p className="muted">GNSS, estaciones totales, drones y demás activos, con sus vencimientos de calibración, mantenimiento y seguro.</p></div>
+        {admin && <button className="btn" onClick={() => setSel({})}>+ Nuevo equipo</button>}</div>
+      {!l.length ? <div className="vacio">Aún no hay equipos registrados</div> : <div className="tabla-w"><table><thead><tr><th>Código</th><th>Equipo</th><th>Tipo</th><th>Responsable</th><th>Estado</th><th>Calibración</th><th>Mantenimiento</th><th>Seguro / licencia</th></tr></thead>
+        <tbody>{l.map(e => <tr key={e.id} className="clic" onClick={() => setSel(e)}><td>{e.codigo}</td><td>{e.nombre}<small>{[e.marca, e.modelo].filter(Boolean).join(' ')}</small></td><td>{e.tipo}</td><td>{e.responsable}</td><td>{EST_EQ[e.estado]}</td>{cel(e.proxima_calibracion)}{cel(e.proximo_mantenimiento)}{cel(e.vence_seguro)}</tr>)}</tbody></table></div>}
+      <Reservas perfil={perfil} equipos={l} />
+      {sel && <FichaEquipo e={sel} admin={admin} onClose={() => setSel(null)} onChange={cargar} />}
+    </div>
+  )
+}
+
+function Indicadores({ perfil }) {
+  const admin = perfil.rol === 'admin'
+  const [P, setP] = useState([]), [E, setE] = useState([]), [FN, setFN] = useState([])
+  const [form, setForm] = useState({ tipo: 'no_conformidad', fecha: hoyStr(), detalle: '' })
+  const cargar = useCallback(async () => {
+    const { data: p } = await supabase.from('proyectos').select('*'); setP(p || [])
+    const { data: e } = await supabase.from('eventos_sgi').select('*').order('fecha', { ascending: false }); setE(e || [])
+    if (admin) { const { data: f } = await supabase.from('proyecto_finanzas').select('*'); setFN(f || []) }
+  }, [admin])
+  useEffect(() => { cargar() }, [cargar])
+  const reg = async () => { if (!form.detalle.trim()) return; await supabase.from('eventos_sgi').insert({ ...form, created_by: perfil.id }); registrar('Registró evento', EV[form.tipo]); setForm({ ...form, detalle: '' }); cargar() }
+  const man = new Date(Date.now() + 864e5), hace = n => new Date(Date.now() - n * 864e5)
+  const entre = (t, a, b) => E.filter(e => e.tipo === t && new Date(e.fecha) >= a && new Date(e.fecha) < b).length
+  const ent = P.filter(p => p.fecha_entrega_real && p.fecha_fin_prevista), aT = ent.filter(p => p.fecha_entrega_real <= p.fecha_fin_prevista).length
+  const sat = P.filter(p => p.satisfaccion != null), satP = sat.length ? sat.reduce((a, p) => a + p.satisfaccion, 0) / sat.length : null
+  const nc1 = entre('no_conformidad', hace(90), man), nc0 = entre('no_conformidad', hace(180), hace(90))
+  const anio = new Date(new Date().getFullYear(), 0, 1), prog = entre('capacitacion_programada', anio, man), ejec = entre('capacitacion_ejecutada', anio, man)
+  const acc = entre('accidente', new Date(new Date().getFullYear(), new Date().getMonth(), 1), man)
+  const rent = FN.filter(f => f.valor > 0 && f.costo != null).map(f => ((f.valor - f.costo) / f.valor) * 100), rentP = rent.length ? rent.reduce((a, b) => a + b, 0) / rent.length : null
+  const cards = [
+    { t: 'Cumplimiento de entregas', v: ent.length ? ((aT / ent.length) * 100).toFixed(0) + ' %' : '—', m: 'Meta ≥ 95 %', ok: ent.length ? aT / ent.length >= 0.95 : null, n: `${aT} de ${ent.length} entregados a tiempo` },
+    { t: 'Satisfacción del cliente', v: satP != null ? satP.toFixed(0) + ' %' : '—', m: 'Meta ≥ 90 %', ok: satP != null ? satP >= 90 : null, n: `${sat.length} proyecto(s) calificados` },
+    { t: 'No conformidades (90 días)', v: nc1, m: 'Tendencia a la baja', ok: nc1 <= nc0, n: `Trimestre anterior: ${nc0}` },
+    { t: 'Plan de capacitación (año)', v: prog ? Math.min(100, (ejec / prog) * 100).toFixed(0) + ' %' : '—', m: 'Meta 100 %', ok: prog ? ejec >= prog : null, n: `${ejec} de ${prog} ejecutadas` },
+    { t: 'Accidentalidad (mes)', v: acc, m: 'Meta 0', ok: acc === 0, n: 'Accidentes e incidentes reportados' },
+    { t: 'Rentabilidad por proyecto', v: !admin ? 'Solo administradores' : rentP != null ? rentP.toFixed(0) + ' %' : '—', m: 'Meta definida por la gerencia', ok: null, n: admin ? `${rent.length} proyecto(s) con valor y costo` : '' }
+  ]
+  return (
+    <div className="panel solo"><h2>Indicadores</h2><p className="muted">Calculados automáticamente con las fichas de proyecto y los eventos registrados (manual, numeral 12).</p>
+      <div className="inds">{cards.map(c => <div key={c.t} className={'ind ' + (c.ok === null ? 'na' : c.ok ? 'ok' : 'mal')}><small>{c.t}</small><b>{c.v}</b><span>{c.m}</span><small>{c.n}</small></div>)}</div>
+      <h3 className="gt">Registrar un evento</h3>
+      <div className="frm"><label>Tipo<select value={form.tipo} onChange={e => setForm({ ...form, tipo: e.target.value })}>{Object.entries(EV).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Fecha<input type="date" value={form.fecha} onChange={e => setForm({ ...form, fecha: e.target.value })} /></label>
+        <label className="et2">Detalle<input value={form.detalle} onChange={e => setForm({ ...form, detalle: e.target.value })} /></label></div>
+      <button className="btn" onClick={reg}>Registrar</button>
+      {admin && E.length > 0 && <><h3 className="gt">Últimos eventos</h3><div className="tabla-w"><table><tbody>{E.slice(0, 15).map(e => <tr key={e.id}><td>{fecha(e.fecha)}</td><td>{EV[e.tipo]}</td><td>{e.detalle}</td><td><button className="x2" title="Borrar" onClick={async () => { await supabase.from('eventos_sgi').delete().eq('id', e.id); cargar() }}>×</button></td></tr>)}</tbody></table></div></>}
+    </div>
+  )
+}
+
+function Destacados({ onAbrir }) {
+  const [fs, setFs] = useState([]), [ds, setDs] = useState([]), [prev, setPrev] = useState(null)
+  useEffect(() => {
+    (async () => {
+      const { data: fv } = await supabase.from('favoritos').select('*')
+      const fi = (fv || []).filter(x => x.item_type === 'f').map(x => x.item_id), di = (fv || []).filter(x => x.item_type === 'd').map(x => x.item_id)
+      setFs(fi.length ? (await supabase.from('folders').select('*').in('id', fi).is('deleted_at', null)).data || [] : [])
+      setDs(di.length ? (await supabase.from('documents').select('*').in('id', di).is('deleted_at', null)).data || [] : [])
+    })()
+  }, [])
+  return (
+    <div className="panel solo"><h2>Destacados</h2><p className="muted">Tus carpetas y archivos favoritos. Para destacar algo, clic derecho → Destacar.</p>
+      {!fs.length && !ds.length ? <div className="vacio">Aún no has destacado nada</div> : <div className="grid">
+        {fs.map(f => <div key={f.id} className="it" onClick={() => onAbrir(f.id)}><div className="ic"><FolderIcon c={f.color} /></div><div className="nm">{f.nombre}</div></div>)}
+        {ds.map(d => <div key={d.id} className="it" onClick={() => setPrev(d)}><div className="ic"><FileIcon n={d.nombre} /></div><div className="nm">{d.nombre}</div></div>)}</div>}
+      {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
+    </div>
+  )
+}
+
+function Aprobacion({ d, onChange }) {
+  const us = useUsuarios()
+  const [l, setL] = useState([]), [rev, setRev] = useState(''), [apr, setApr] = useState(''), [msg, setMsg] = useState('')
+  const cargar = useCallback(async () => { const { data } = await supabase.from('aprobaciones').select('*').eq('document_id', d.id).order('ronda').order('orden'); setL(data || []) }, [d.id])
+  useEffect(() => { cargar() }, [cargar])
+  const solicitar = async () => {
+    if (!apr) return setMsg('Elige quién aprueba.')
+    const ronda = Math.max(0, ...l.map(x => x.ronda)) + 1
+    const filas = [...(rev ? [{ rol: 'revision', orden: 1, user_id: rev }] : []), { rol: 'aprobacion', orden: 2, user_id: apr }].map(x => ({ ...x, document_id: d.id, ronda, version: d.version, solicitado_por: ACTOR.id }))
+    const { error } = await supabase.from('aprobaciones').insert(filas); if (error) return setMsg(error.message)
+    await supabase.from('documents').update({ estado: 'revision' }).eq('id', d.id)
+    registrar('Solicitó revisión/aprobación', d.nombre); setMsg(''); setRev(''); setApr(''); cargar(); onChange()
+  }
+  const sel = (v, set, ph) => <select value={v} onChange={e => set(e.target.value)}><option value="">{ph}</option>{us.map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select>
+  return (
+    <div className="coms"><b>Revisión y aprobación</b>
+      {l.map(a => <div key={a.id} className="apr"><b>Ronda {a.ronda} · {a.rol === 'revision' ? 'Revisa' : 'Aprueba'}:</b> {nom(us, a.user_id)} — <span className={'est ' + (a.estado === 'aprobado' ? '' : a.estado === 'pendiente' ? 'revision' : 'borrador')}>{ESTA[a.estado]}</span>{a.comentario && <small>“{a.comentario}”</small>}</div>)}
+      {!l.some(x => x.estado === 'pendiente') && <div className="frm">{sel(rev, setRev, 'Revisa (opcional)')}{sel(apr, setApr, 'Aprueba (obligatorio)')}<button className="btn ghost" onClick={solicitar}>Solicitar aprobación</button></div>}
+      {msg && <p className="msg">{msg}</p>}
+    </div>
+  )
+}
+
+function MisAprobaciones({ perfil }) {
+  const us = useUsuarios()
+  const [l, setL] = useState([]), [prev, setPrev] = useState(null), [msg, setMsg] = useState('')
+  const cargar = useCallback(async () => {
+    const { data } = await supabase.from('aprobaciones').select('*, documents(id,nombre,path,version,estado)').or(`user_id.eq.${perfil.id},solicitado_por.eq.${perfil.id}`).order('created_at', { ascending: false }).limit(100); setL(data || [])
+  }, [perfil.id])
+  useEffect(() => { cargar() }, [cargar])
+  const resolver = async (a, estado) => {
+    const ap = estado === 'aprobado'
+    const c = await dlg.pedir({ titulo: ap ? 'Aprobar documento' : 'Rechazar documento', mensaje: a.documents?.nombre, etiqueta: ap ? 'Comentario (opcional)' : 'Motivo del rechazo', requerido: !ap, mensajeError: 'Escribe el motivo del rechazo.', confirmarTexto: ap ? 'Aprobar' : 'Rechazar', peligro: !ap, icono: ap ? 'okc' : 'shield' }); if (c === null) return
+    if (estado === 'rechazado' && !c.trim()) return setMsg('Escribe el motivo del rechazo.')
+    const { error } = await supabase.rpc('resolver_aprobacion', { p_id: a.id, p_estado: estado, p_comentario: c.trim() || null }); if (error) return setMsg(error.message)
+    registrar(estado === 'aprobado' ? 'Aprobó' : 'Rechazó', a.documents?.nombre); setMsg(''); cargar()
+  }
+  const mias = l.filter(a => a.user_id === perfil.id && a.estado === 'pendiente'), enviadas = l.filter(a => a.solicitado_por === perfil.id)
+  return (
+    <div className="panel solo"><h2>Mis aprobaciones</h2><p className="muted">Documentos que te piden revisar o aprobar, y el estado de los que tú solicitaste.</p>
+      {msg && <p className="msg">{msg}</p>}
+      <h3 className="gt">Pendientes para mí ({mias.length})</h3>
+      {!mias.length ? <div className="vacio">No tienes nada pendiente</div> : mias.map(a => <div key={a.id} className="lnk"><span><b>{a.documents?.nombre}</b> · {a.rol === 'revision' ? 'Revisar' : 'Aprobar'} v{a.version}</span>
+        <button className="btn ghost" onClick={() => setPrev(a.documents)}>Ver documento</button><button className="btn" onClick={() => resolver(a, 'aprobado')}>Aprobar</button><button className="chip no" onClick={() => resolver(a, 'rechazado')}>Rechazar</button></div>)}
+      <h3 className="gt">Solicitudes que envié</h3>
+      {!enviadas.length ? <div className="vacio">Aún no has solicitado aprobaciones</div> : <table><tbody>{enviadas.map(a => <tr key={a.id}><td>{a.documents?.nombre}</td><td>{a.rol === 'revision' ? 'Revisión' : 'Aprobación'}: {nom(us, a.user_id)}</td><td>{ESTA[a.estado]}</td><td>{a.comentario}</td></tr>)}</tbody></table>}
+      {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
+    </div>
+  )
+}
+
+function FichaTarea({ t, ps, us, perfil, onClose, onChange }) {
+  const [f, setF] = useState({ titulo: t.titulo || '', descripcion: t.descripcion || '', proyecto_id: t.proyecto_id || '', responsable: t.responsable || perfil.id, fecha_inicio: t.fecha_inicio || '', fecha_fin: t.fecha_fin || '', estado: t.estado || 'pendiente', prioridad: t.prioridad || 'media' })
+  const [msg, setMsg] = useState(''), set = k => e => setF({ ...f, [k]: e.target.value })
+  const guardar = async () => {
+    if (!f.titulo.trim()) return setMsg('Escribe el nombre de la tarea.')
+    if (f.fecha_inicio && f.fecha_fin && f.fecha_fin < f.fecha_inicio) return setMsg('La fecha final no puede ser anterior a la inicial.')
+    const { error } = t.id ? await supabase.from('tareas').update(vacioNull(f)).eq('id', t.id) : await supabase.from('tareas').insert({ ...vacioNull(f), created_by: perfil.id })
+    if (error) return setMsg(error.message); registrar(t.id ? 'Editó tarea' : 'Creó tarea', f.titulo); onChange(); onClose()
+  }
+  const borrar = async () => { if (!(await dlg.confirmar({ titulo: 'Eliminar tarea', mensaje: '¿Eliminar esta tarea? No se puede deshacer.', confirmarTexto: 'Eliminar', peligro: true, icono: 'trash' }))) return; const { error } = await supabase.from('tareas').delete().eq('id', t.id); if (error) return setMsg(error.message); onChange(); onClose() }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>{t.id ? 'Editar tarea' : 'Nueva tarea'}</h3>
+      <div className="frm">
+        <label className="et2">Tarea<input value={f.titulo} onChange={set('titulo')} /></label>
+        <label>Proyecto<select value={f.proyecto_id} onChange={set('proyecto_id')}><option value="">General (sin proyecto)</option>{ps.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select></label>
+        <label>Responsable<select value={f.responsable} onChange={set('responsable')}>{us.map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select></label>
+        <label>Inicio<input type="date" value={f.fecha_inicio} onChange={set('fecha_inicio')} /></label>
+        <label>Fin<input type="date" value={f.fecha_fin} onChange={set('fecha_fin')} /></label>
+        <label>Estado<select value={f.estado} onChange={set('estado')}>{Object.entries(EST_T).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+        <label>Prioridad<select value={f.prioridad} onChange={set('prioridad')}><option value="baja">Baja</option><option value="media">Media</option><option value="alta">Alta</option></select></label>
+      </div>
+      <label className="et">Descripción<input value={f.descripcion} onChange={set('descripcion')} /></label>
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact">{t.id && <button className="chip no" onClick={borrar}>Eliminar</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div>
+    </div></div>
+  )
+}
+
+function Tareas({ perfil }) {
+  const us = useUsuarios()
+  const [l, setL] = useState([]), [ps, setPs] = useState([]), [sel, setSel] = useState(null), [modo, setModo] = useState('lista')
+  const [fp, setFp] = useState(''), [fr, setFr] = useState(''), [fe, setFe] = useState('')
+  const cargar = useCallback(async () => {
+    const { data } = await supabase.from('tareas').select('*').order('fecha_fin', { ascending: true, nullsFirst: false }); setL(data || [])
+    const { data: p } = await supabase.from('proyectos').select('id,codigo,nombre').order('codigo'); setPs(p || [])
+  }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const v = l.filter(t => (!fp || (fp === '-' ? !t.proyecto_id : t.proyecto_id === fp)) && (!fr || t.responsable === (fr === 'yo' ? perfil.id : fr)) && (!fe || t.estado === fe))
+  const pn = id => { const p = ps.find(x => x.id === id); return p ? `${p.codigo || ''} ${p.nombre}` : 'General' }
+  const atras = t => t.estado !== 'hecha' && t.fecha_fin && t.fecha_fin < hoyStr()
+  const cambiar = async (t, estado) => { await supabase.from('tareas').update({ estado }).eq('id', t.id); registrar('Cambió tarea', `${t.titulo} → ${EST_T[estado]}`); cargar() }
+  const gantt = () => {
+    const t = v.filter(x => x.fecha_inicio && x.fecha_fin); if (!t.length) return <div className="vacio">Las tareas que tengan fecha de inicio y fin aparecen aquí</div>
+    const a = Math.min(...t.map(x => +new Date(x.fecha_inicio))), b = Math.max(...t.map(x => +new Date(x.fecha_fin))) + 864e5, span = b - a, hoy = ((Date.now() - a) / span) * 100
+    return <div className="gantt">{t.map(x => <div key={x.id} className="gr"><span className="gn" title={x.titulo}>{x.titulo}</span>
+      <div className="gt2" onClick={() => setSel(x)}><i className={'gb ' + x.estado} title={`${x.fecha_inicio} → ${x.fecha_fin}`} style={{ left: ((+new Date(x.fecha_inicio) - a) / span) * 100 + '%', width: Math.max(1.5, ((+new Date(x.fecha_fin) + 864e5 - +new Date(x.fecha_inicio)) / span) * 100) + '%' }} />{hoy >= 0 && hoy <= 100 && <u className="hoy" style={{ left: hoy + '%' }} />}</div></div>)}
+      <div className="gx"><small>{fecha(a)}</small><small>Línea roja: hoy</small><small>{fecha(b - 864e5)}</small></div></div>
+  }
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Tareas y cronograma</h2><p className="muted">Quién hace qué y para cuándo.</p></div><button className="btn" onClick={() => setSel({})}>+ Nueva tarea</button></div>
+      <div className="bar2">
+        <select value={fp} onChange={e => setFp(e.target.value)}><option value="">Todos los proyectos</option><option value="-">General</option>{ps.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select>
+        <select value={fr} onChange={e => setFr(e.target.value)}><option value="">Todas las personas</option><option value="yo">Solo mis tareas</option>{us.map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select>
+        <select value={fe} onChange={e => setFe(e.target.value)}><option value="">Todos los estados</option>{Object.entries(EST_T).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select>
+        <div className="seg"><button className={modo === 'lista' ? 'on' : ''} onClick={() => setModo('lista')}>Lista</button><button className={modo === 'gantt' ? 'on' : ''} onClick={() => setModo('gantt')}>Cronograma</button></div>
+      </div>
+      {modo === 'gantt' ? gantt() : !v.length ? <div className="vacio">No hay tareas con estos filtros</div> : <div className="tabla-w"><table><thead><tr><th>Tarea</th><th>Proyecto</th><th>Responsable</th><th>Inicio</th><th>Fin</th><th>Prioridad</th><th>Estado</th></tr></thead>
+        <tbody>{v.map(t => <tr key={t.id}><td className={'clic' + (atras(t) ? ' rojo' : '')} onClick={() => setSel(t)}>{t.titulo}{atras(t) && ''}</td><td>{pn(t.proyecto_id)}</td><td>{nom(us, t.responsable)}</td><td>{t.fecha_inicio ? fecha(t.fecha_inicio) : '—'}</td><td>{t.fecha_fin ? fecha(t.fecha_fin) : '—'}</td><td>{t.prioridad}</td>
+          <td><select value={t.estado} onChange={e => cambiar(t, e.target.value)}>{Object.entries(EST_T).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></td></tr>)}</tbody></table></div>}
+      {sel && <FichaTarea t={sel} ps={ps} us={us} perfil={perfil} onClose={() => setSel(null)} onChange={cargar} />}
+    </div>
+  )
+}
+
+function Reservas({ perfil, equipos }) {
+  const us = useUsuarios()
+  const [l, setL] = useState([]), [ps, setPs] = useState([]), [msg, setMsg] = useState('')
+  const [f, setF] = useState({ equipo_id: '', proyecto_id: '', desde: hoyStr(), hasta: hoyStr(), nota: '' })
+  const cargar = useCallback(async () => { const { data } = await supabase.from('reservas').select('*').gte('hasta', hoyStr()).order('desde'); setL(data || []) }, [])
+  useEffect(() => { cargar(); supabase.from('proyectos').select('id,codigo,nombre').neq('estado', 'cerrado').then(({ data }) => setPs(data || [])) }, [cargar])
+  const en = id => equipos.find(e => e.id === id)?.nombre || '—'
+  const reservar = async () => {
+    if (!f.equipo_id) return setMsg('Elige el equipo.'); if (f.hasta < f.desde) return setMsg('La fecha final no puede ser anterior a la inicial.')
+    const { error } = await supabase.from('reservas').insert({ ...vacioNull(f), user_id: perfil.id })
+    if (error) return setMsg(/exclu|overlap|conflict/i.test(error.message) ? 'Ese equipo ya está reservado en esas fechas. Mira la lista y elige otras.' : error.message)
+    registrar('Reservó equipo', `${en(f.equipo_id)} · ${f.desde} a ${f.hasta}`); setMsg(''); setF({ ...f, nota: '' }); cargar()
+  }
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  return (
+    <div><h3 className="gt">Reservas de equipos</h3>
+      <div className="frm">
+        <label>Equipo<select value={f.equipo_id} onChange={set('equipo_id')}><option value="">Elige…</option>{equipos.filter(e => e.estado === 'operativo').map(e => <option key={e.id} value={e.id}>{e.codigo} · {e.nombre}</option>)}</select></label>
+        <label>Proyecto (opcional)<select value={f.proyecto_id} onChange={set('proyecto_id')}><option value="">—</option>{ps.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select></label>
+        <label>Desde<input type="date" value={f.desde} onChange={set('desde')} /></label><label>Hasta<input type="date" value={f.hasta} onChange={set('hasta')} /></label>
+        <label className="et2">Nota<input value={f.nota} onChange={set('nota')} placeholder="ej. Comisión de campo Valledupar" /></label>
+      </div>
+      <button className="btn" onClick={reservar}>Reservar</button>{msg && <p className="msg">{msg}</p>}
+      {l.length > 0 && <div className="tabla-w"><table><thead><tr><th>Equipo</th><th>Quién</th><th>Desde</th><th>Hasta</th><th>Nota</th><th /></tr></thead>
+        <tbody>{l.map(r => <tr key={r.id}><td>{en(r.equipo_id)}</td><td>{nom(us, r.user_id)}</td><td>{fecha(r.desde)}</td><td>{fecha(r.hasta)}</td><td>{r.nota}</td>
+          <td>{(perfil.rol === 'admin' || r.user_id === perfil.id) && <button className="x2" title="Cancelar reserva" onClick={async () => { await supabase.from('reservas').delete().eq('id', r.id); cargar() }}>×</button>}</td></tr>)}</tbody></table></div>}
+    </div>
+  )
+}
+
+function FichaOpor({ o, us, perfil, onClose, onChange }) {
+  const [f, setF] = useState({ entidad: o.entidad || '', objeto: o.objeto || '', proceso: o.proceso || '', enlace: o.enlace || '', modalidad: o.modalidad || '', valor: o.valor ?? '', fecha_cierre: o.fecha_cierre || '', responsable: o.responsable || '', estado: o.estado || 'identificada', notas: o.notas || '' })
+  const [msg, setMsg] = useState(''), set = k => e => setF({ ...f, [k]: e.target.value })
+  const crearProy = async () => {
+    if (!(await dlg.confirmar({ titulo: 'Crear proyecto', mensaje: '¿Crear el proyecto con su carpeta y estructura estándar?', confirmarTexto: 'Crear proyecto', icono: 'briefcase' }))) return
+    const { data: raiz } = await supabase.from('folders').select('id').eq('nombre', '04_PROYECTOS').is('parent_id', null).is('deleted_at', null).maybeSingle()
+    const { data: hs } = raiz ? await supabase.from('folders').select('nombre').eq('parent_id', raiz.id) : { data: [] }
+    const { proyecto, error } = await crearProyectoCompleto(raiz?.id || null, (hs || []).map(h => h.nombre), perfil, f.entidad || 'Cliente', (f.objeto || '').slice(0, 40))
+    if (error) return setMsg(error.message)
+    if (perfil.rol === 'admin' && f.valor !== '' && proyecto) await supabase.from('proyecto_finanzas').upsert({ proyecto_id: proyecto.id, valor: Number(f.valor) })
+    await supabase.from('oportunidades').update({ proyecto_id: proyecto?.id || null }).eq('id', o.id)
+    registrar('Creó proyecto desde oportunidad', f.objeto.slice(0, 60)); onChange(); onClose()
+  }
+  const guardar = async () => {
+    if (!f.objeto.trim()) return setMsg('Escribe el objeto del proceso.')
+    const d = vacioNull(f); if (d.enlace && !/^https?:\/\//i.test(d.enlace)) d.enlace = 'https://' + d.enlace
+    const { error } = o.id ? await supabase.from('oportunidades').update(d).eq('id', o.id) : await supabase.from('oportunidades').insert({ ...d, created_by: perfil.id })
+    if (error) return setMsg(error.message); registrar(o.id ? 'Actualizó oportunidad' : 'Creó oportunidad', f.objeto.slice(0, 80)); onChange(); onClose()
+  }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>{o.id ? 'Oportunidad' : 'Nueva oportunidad'}</h3>
+      <div className="frm">
+        <label>Entidad / cliente<input value={f.entidad} onChange={set('entidad')} /></label><label>N.º de proceso<input value={f.proceso} onChange={set('proceso')} /></label>
+        <label className="et2">Objeto<input value={f.objeto} onChange={set('objeto')} /></label>
+        <label>Enlace (SECOP II u otro)<input value={f.enlace} onChange={set('enlace')} /></label>
+        <label>Modalidad<select value={f.modalidad} onChange={set('modalidad')}><option value="">—</option>{MODALIDADES.map(m => <option key={m}>{m}</option>)}</select></label>
+        <label>Valor estimado ($)<input type="number" value={f.valor} onChange={set('valor')} /></label><label>Fecha de cierre<input type="date" value={f.fecha_cierre} onChange={set('fecha_cierre')} /></label>
+        <label>Responsable<select value={f.responsable} onChange={set('responsable')}><option value="">—</option>{us.map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select></label>
+        <label>Estado<select value={f.estado} onChange={set('estado')}>{Object.entries(EST_O).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+      </div>
+      <label className="et">Notas<input value={f.notas} onChange={set('notas')} /></label>
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact">{o.id && f.estado === 'adjudicada' && !o.proyecto_id && <button className="btn ghost" onClick={crearProy}>Crear proyecto</button>}{o.enlace && <a className="btn ghost" href={o.enlace} target="_blank" rel="noopener noreferrer">Abrir proceso</a>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div>
+    </div></div>
+  )
+}
+
+function Oportunidades({ perfil }) {
+  const us = useUsuarios()
+  const [l, setL] = useState([]), [sel, setSel] = useState(null)
+  const cargar = useCallback(async () => { const { data } = await supabase.from('oportunidades').select('*').order('fecha_cierre', { nullsFirst: false }); setL(data || []) }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const abiertas = l.filter(o => ['identificada', 'evaluando', 'preparando'].includes(o.estado))
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Oportunidades</h2><p className="muted">Procesos que están siguiendo: {abiertas.length} abiertos · {plata(abiertas.reduce((a, o) => a + (Number(o.valor) || 0), 0))} en juego.</p></div><button className="btn" onClick={() => setSel({})}>+ Nueva oportunidad</button></div>
+      <div className="kan">{Object.entries(EST_O).map(([k, t]) => <div key={k} className="col"><b>{t} <span className="muted">({l.filter(o => o.estado === k).length})</span></b>
+        {l.filter(o => o.estado === k).map(o => { const [c, tx] = semaforo(o.fecha_cierre); return <div key={o.id} className="pc" onClick={() => setSel(o)}><b>{o.entidad || 'Sin entidad'}</b><small>{o.objeto}</small><small>{plata(o.valor)}</small>
+          {o.fecha_cierre && ['identificada', 'evaluando', 'preparando'].includes(k) && <small><span className={'sem ' + c}>Cierra: {fecha(o.fecha_cierre)} · {tx}</span></small>}{o.responsable && <small>{nom(us, o.responsable)}</small>}</div> })}</div>)}</div>
+      {sel && <FichaOpor o={sel} us={us} perfil={perfil} onClose={() => setSel(null)} onChange={cargar} />}
+    </div>
+  )
+}
+
+function FichaHab({ h, onClose, onChange }) {
+  const [f, setF] = useState({ nombre: h.nombre || '', categoria: h.categoria || 'Jurídico', fecha_expedicion: h.fecha_expedicion || '', fecha_vence: h.fecha_vence || '', observaciones: h.observaciones || '' })
+  const [doc, setDoc] = useState(null), [q, setQ] = useState(''), [res, setRes] = useState([]), [msg, setMsg] = useState('')
+  useEffect(() => { if (h.document_id) supabase.from('documents').select('id,nombre').eq('id', h.document_id).maybeSingle().then(({ data }) => setDoc(data)) }, [h.document_id])
+  const buscar = async v => { setQ(v); if (v.trim().length < 2) return setRes([]); const { data } = await supabase.from('documents').select('id,nombre').is('deleted_at', null).ilike('nombre', `%${v.trim().replace(/[%,]/g, '')}%`).limit(6); setRes(data || []) }
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  const guardar = async () => {
+    if (!f.nombre.trim()) return setMsg('Escribe el nombre del documento.')
+    const d = { ...vacioNull(f), document_id: doc?.id || null }
+    const { error } = h.id ? await supabase.from('habilitantes').update(d).eq('id', h.id) : await supabase.from('habilitantes').insert(d)
+    if (error) return setMsg(error.message); registrar('Actualizó habilitante', f.nombre); onChange(); onClose()
+  }
+  const borrar = async () => { if (!(await dlg.confirmar({ titulo: 'Quitar documento', mensaje: '¿Quitar este documento de la lista?', confirmarTexto: 'Quitar', peligro: true, icono: 'trash' }))) return; await supabase.from('habilitantes').delete().eq('id', h.id); onChange(); onClose() }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>{h.id ? 'Documento habilitante' : 'Nuevo documento habilitante'}</h3>
+      <div className="frm"><label className="et2">Nombre<input value={f.nombre} onChange={set('nombre')} /></label>
+        <label>Categoría<select value={f.categoria} onChange={set('categoria')}>{CAT_H.map(c => <option key={c}>{c}</option>)}</select></label><label>Fecha de expedición<input type="date" value={f.fecha_expedicion} onChange={set('fecha_expedicion')} /></label>
+        <label>Vence<input type="date" value={f.fecha_vence} onChange={set('fecha_vence')} /></label></div>
+      <label className="et">Observaciones<input value={f.observaciones} onChange={set('observaciones')} /></label>
+      <label className="et">Archivo vigente: {doc ? <b>{doc.nombre} <button className="x2" onClick={() => setDoc(null)}>× quitar</button></b> : 'ninguno'}<input placeholder="Busca el archivo por nombre…" value={q} onChange={e => buscar(e.target.value)} /></label>
+      {res.map(r => <button key={r.id} className="nav small" onClick={() => { setDoc(r); setRes([]); setQ('') }}>{r.nombre}</button>)}
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact">{h.id && <button className="chip no" onClick={borrar}>Quitar</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div>
+    </div></div>
+  )
+}
+
+function Habilitantes({ perfil }) {
+  const admin = perfil.rol === 'admin'
+  const [l, setL] = useState([]), [ds, setDs] = useState({}), [sel, setSel] = useState(null), [prev, setPrev] = useState(null)
+  const cargar = useCallback(async () => {
+    const { data } = await supabase.from('habilitantes').select('*').order('nombre'); setL(data || [])
+    const ids = (data || []).map(x => x.document_id).filter(Boolean)
+    if (ids.length) { const { data: d } = await supabase.from('documents').select('*').in('id', ids); setDs(Object.fromEntries((d || []).map(x => [x.id, x]))) }
+  }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const est = h => (!h.document_id ? ['rojo', 'Sin archivo'] : !h.fecha_vence ? ['amar', 'Sin fecha de vencimiento'] : semaforo(h.fecha_vence))
+  const cuenta = c => l.filter(h => est(h)[0] === c).length
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Documentos habilitantes</h2><p className="muted">Lo que piden en las licitaciones, siempre vigente y a un clic.</p></div>{admin && <button className="btn" onClick={() => setSel({})}>+ Agregar</button>}</div>
+      <div className="hsum"><span className="sem verde">{cuenta('verde')} vigentes</span><span className="sem amar">{cuenta('amar')} por vencer o sin fecha</span><span className="sem rojo">{cuenta('rojo')} vencidos o sin archivo</span></div>
+      {CAT_H.filter(c => l.some(h => h.categoria === c)).map(c => <div key={c}><h3 className="gt">{c}</h3><div className="tabla-w"><table><tbody>
+        {l.filter(h => h.categoria === c).map(h => { const [cl, tx] = est(h); const d = ds[h.document_id]; return <tr key={h.id}><td className={admin ? 'clic' : ''} onClick={() => admin && setSel(h)}>{h.nombre}</td><td><span className={'sem ' + cl}>{tx}</span></td><td>{h.fecha_vence ? 'Vence ' + fecha(h.fecha_vence) : ''}</td>
+          <td>{d ? <button className="chip si" onClick={() => setPrev(d)}>Ver archivo</button> : ''}</td></tr> })}</tbody></table></div></div>)}
+      {sel && <FichaHab h={sel} onClose={() => setSel(null)} onChange={cargar} />}
+      {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
+    </div>
+  )
+}
+
+function Lienzo({ onData }) {
+  const ref = useRef(), dib = useRef(false)
+  const pos = e => { const r = ref.current.getBoundingClientRect(); return [(e.clientX - r.left) * (ref.current.width / r.width), (e.clientY - r.top) * (ref.current.height / r.height)] }
+  const ini = e => { dib.current = true; const c = ref.current.getContext('2d'); c.lineWidth = 2.5; c.lineCap = 'round'; c.strokeStyle = '#000'; c.beginPath(); c.moveTo(...pos(e)); ref.current.setPointerCapture(e.pointerId) }
+  const mov = e => { if (dib.current) { const c = ref.current.getContext('2d'); c.lineTo(...pos(e)); c.stroke() } }
+  const fin = () => { if (dib.current) { dib.current = false; onData(ref.current.toDataURL('image/png')) } }
+  return <div><canvas ref={ref} width={600} height={200} className="lienzo" onPointerDown={ini} onPointerMove={mov} onPointerUp={fin} onPointerLeave={fin} />
+    <button className="chip no" onClick={() => { ref.current.getContext('2d').clearRect(0, 0, 600, 200); onData('') }}>Borrar y repetir</button></div>
+}
+
+function PanelFirma({ path, hashEsperado, nombre0, externo, onFirmar, onRechazar }) {
+  const [url, setUrl] = useState(null), [hash, setHash] = useState(''), [integro, setIntegro] = useState(null)
+  const [f, setF] = useState({ nombre: nombre0 || '', cedula: '', ok: false }), [firma, setFirma] = useState(''), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
+  useEffect(() => { (async () => { const u = await signed(path); setUrl(u); try { const h = await sha256(await (await fetch(u)).arrayBuffer()); setHash(h); setIntegro(h === hashEsperado) } catch { setIntegro(false) } })() }, [path, hashEsperado])
+  const ir = async () => {
+    if (externo && (!f.nombre.trim() || !f.cedula.trim())) return setMsg('Escribe tu nombre completo y tu documento de identidad.')
+    if (!firma) return setMsg('Dibuja tu firma en el recuadro.'); if (!f.ok) return setMsg('Debes aceptar la declaración para firmar.')
+    setEnv(true); setMsg(''); const err = await onFirmar({ nombre: f.nombre.trim(), cedula: f.cedula.trim(), firma, hash }); if (err) { setMsg(err); setEnv(false) }
+  }
+  return (
+    <div>
+      {url ? <><iframe src={url} title="Documento a firmar" className="pdfv" /><p><a href={url} target="_blank" rel="noopener noreferrer">Abrir el documento en otra pestaña</a></p></> : <Cargando texto="Cargando documento…" />}
+      {integro === false && <p className="msg">No se pudo verificar la integridad del documento (cambió o no se pudo leer). No es posible firmar. Pide una nueva solicitud.</p>}
+      {integro && <>
+        <p className="msg ok">Documento verificado. Huella SHA-256: <small>{hash}</small></p>
+        {externo && <div className="frm"><label>Nombre completo<input value={f.nombre} onChange={e => setF({ ...f, nombre: e.target.value })} /></label><label>Documento de identidad<input value={f.cedula} onChange={e => setF({ ...f, cedula: e.target.value })} /></label></div>}
+        <b>Tu firma</b><Lienzo onData={setFirma} />
+        <label className="chk"><input type="checkbox" checked={f.ok} onChange={e => setF({ ...f, ok: e.target.checked })} /> Declaro que leí el documento, que lo que firmo corresponde a su contenido y que manifiesto mi voluntad de firmarlo por medios electrónicos. Autorizo el registro de mi firma, fecha, hora y dirección IP como constancia.</label>
+        {msg && <p className="msg">{msg}</p>}
+        <div className="dact">{onRechazar && <button className="chip no" onClick={onRechazar}>No firmar</button>}<button className="btn" disabled={env} onClick={ir}>{env ? 'Firmando…' : 'Firmar documento'}</button></div></>}
+    </div>
+  )
+}
+
+function PubLayout({ children }) { return <div className="app"><header className="top"><Logo /></header><div className="panel pub narrow">{children}</div></div> }
+
+function FirmaPublica({ token }) {
+  const [paso, setPaso] = useState('pin'), [pin, setPin] = useState(''), [d, setD] = useState(null), [msg, setMsg] = useState('')
+  const abrir = async () => {
+    setMsg(''); const { data, error } = await supabase.rpc('abrir_firma', { p_token: token, p_pin: pin.trim() })
+    if (error) return setMsg(error.message); if (data?.error) return setMsg(data.error)
+    setD(data); setPaso(data.estado_firmante === 'pendiente' ? 'firmar' : 'listo')
+  }
+  const firmar = async x => { const { data, error } = await supabase.rpc('firmar_externo', { p_token: token, p_pin: pin.trim(), p_nombre: x.nombre, p_cedula: x.cedula, p_firma: x.firma, p_hash: x.hash, p_ua: navigator.userAgent }); const e = error?.message || data?.error; if (e) return e; setD({ ...d, estado_firmante: 'firmado' }); setPaso('listo') }
+  const rechazar = async () => { const m = await dlg.pedir({ titulo: 'Rechazar la firma', mensaje: 'Cuéntanos por qué no firmas. El motivo quedará registrado.', etiqueta: 'Motivo (obligatorio)', requerido: true, mensajeError: 'Escribe el motivo.', confirmarTexto: 'Rechazar firma', peligro: true, icono: 'pen' }); if (!m?.trim()) return; const { data, error } = await supabase.rpc('rechazar_firma', { p_token: token, p_pin: pin.trim(), p_motivo: m.trim() }); if (error || data?.error) return setMsg(error?.message || data.error); setD({ ...d, estado_firmante: 'rechazado' }); setPaso('listo') }
+  return (
+    <PubLayout>
+      {paso === 'pin' && <><h2>Firma electrónica</h2><p className="muted">Ecogis Geomatic S.A.S. te envió un documento para firmar. Escribe el PIN de 6 números que te dieron por otro medio (llamada o mensaje).</p>
+        <div className="lnk"><input inputMode="numeric" maxLength={6} placeholder="PIN de 6 números" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /><button className="btn" onClick={abrir}>Continuar</button></div>{msg && <p className="msg">{msg}</p>}</>}
+      {paso === 'firmar' && <><h2>{d.titulo}</h2>{d.mensaje && <p className="muted">{d.mensaje}</p>}<p className="muted">Archivo: {d.nombre_doc}</p>
+        <PanelFirma path={d.path} hashEsperado={d.hash_documento} nombre0={d.firmante_nombre} externo onFirmar={firmar} onRechazar={rechazar} /></>}
+      {paso === 'listo' && <div className="vacio"><b>{d.estado_firmante === 'firmado' ? 'Documento firmado' : d.estado_firmante === 'rechazado' ? 'Respondiste que no firmas' : ''}</b><p>Gracias. Ecogis Geomatic S.A.S. recibió tu respuesta.</p></div>}
+    </PubLayout>
+  )
+}
+
+function EncuestaPublica({ token }) {
+  const [d, setD] = useState(undefined), [r, setR] = useState({ p1: 0, p2: 0, p3: 0, p4: 0 }), [com, setCom] = useState(''), [ok, setOk] = useState(false), [msg, setMsg] = useState('')
+  useEffect(() => { supabase.rpc('get_encuesta', { p_token: token }).then(({ data }) => setD(data)) }, [token])
+  const PREG = [['p1', 'Cumplimiento de los plazos acordados'], ['p2', 'Calidad técnica de los productos entregados'], ['p3', 'Atención y comunicación del equipo'], ['p4', '¿Nos recomendaría a otras entidades o empresas?']]
+  const enviar = async () => {
+    if (Object.values(r).some(v => !v)) return setMsg('Por favor califica las cuatro preguntas.')
+    const { error } = await supabase.rpc('responder_encuesta', { p_token: token, p1: r.p1, p2: r.p2, p3: r.p3, p4: r.p4, p_comentario: com.trim() || null }); if (error) return setMsg(error.message); setOk(true)
+  }
+  if (d === undefined) return <PubLayout><Cargando texto="Verificando enlace…" /></PubLayout>
+  if (!d) return <PubLayout><div className="vacio"><b>Enlace no válido</b><p>Pide uno nuevo a Ecogis Geomatic.</p></div></PubLayout>
+  if (d.respondida || ok) return <PubLayout><div className="vacio"><b>¡Gracias por tu opinión!</b><p>Nos ayuda a mejorar cada proyecto.</p></div></PubLayout>
+  return (
+    <PubLayout><h2>Encuesta de satisfacción</h2><p className="muted">Proyecto: <b>{d.proyecto}</b>{d.cliente ? ` · ${d.cliente}` : ''}. Califica de 1 (muy mal) a 5 (excelente). Toma menos de un minuto.</p>
+      {PREG.map(([k, t]) => <div key={k} className="preg"><span>{t}</span><div>{[1, 2, 3, 4, 5].map(n => <button key={n} className={'est5' + (r[k] >= n ? ' on' : '')} aria-label={n + ' de 5'} onClick={() => setR({ ...r, [k]: n })}>★</button>)}</div></div>)}
+      <label className="et">Comentarios (opcional)<input value={com} onChange={e => setCom(e.target.value)} /></label>
+      {msg && <p className="msg">{msg}</p>}<button className="btn" onClick={enviar}>Enviar</button></PubLayout>
+  )
+}
+
+function PqrsPublica() {
+  const [f, setF] = useState({ tipo: 'peticion', nombre: '', documento: '', email: '', telefono: '', asunto: '', mensaje: '', acepta: false, hp: '' })
+  const [res, setRes] = useState(null), [msg, setMsg] = useState(''), [cr, setCr] = useState(''), [ce, setCe] = useState(''), [est, setEst] = useState(null)
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  const enviar = async e => {
+    e.preventDefault(); setMsg('')
+    const { data, error } = await supabase.rpc('radicar_pqrs', { p_tipo: f.tipo, p_nombre: f.nombre, p_documento: f.documento || null, p_email: f.email, p_telefono: f.telefono || null, p_asunto: f.asunto, p_mensaje: f.mensaje, p_acepta: f.acepta, p_hp: f.hp })
+    if (error) return setMsg(error.message); setRes(data)
+  }
+  const consultar = async () => { const { data, error } = await supabase.rpc('consultar_pqrs', { p_radicado: cr, p_email: ce }); setEst(error ? { error: error.message } : data || { error: 'No encontramos una solicitud con esos datos.' }) }
+  return (
+    <PubLayout>
+      {res ? <div className="vacio"><b>Solicitud recibida</b><p>Tu número de radicado es <b>{res.radicado}</b>. Guárdalo para consultar el estado.</p><p>Fecha límite de respuesta: {fecha(res.fecha_limite)}</p></div> : <>
+        <h2>Peticiones, quejas, reclamos y sugerencias</h2><p className="muted">Ecogis Geomatic S.A.S. te responderá al correo que escribas.</p>
+        <form onSubmit={enviar} className="auth-box" style={{ boxShadow: 'none', padding: 0, width: '100%' }}>
+          <label className="et">Tipo<select value={f.tipo} onChange={set('tipo')}>{Object.entries(TIPO_Q).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+          <input placeholder="Nombre completo" required value={f.nombre} onChange={set('nombre')} /><input placeholder="Documento de identidad (opcional)" value={f.documento} onChange={set('documento')} />
+          <input type="email" placeholder="Correo electrónico" required value={f.email} onChange={set('email')} /><input placeholder="Teléfono (opcional)" value={f.telefono} onChange={set('telefono')} />
+          <input placeholder="Asunto" required value={f.asunto} onChange={set('asunto')} /><textarea rows={5} placeholder="Cuéntanos con detalle" required value={f.mensaje} onChange={set('mensaje')} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }} />
+          <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.hp} onChange={set('hp')} />
+          <label className="chk"><input type="checkbox" checked={f.acepta} onChange={e => setF({ ...f, acepta: e.target.checked })} /> Autorizo a Ecogis Geomatic S.A.S. a tratar mis datos personales para gestionar esta solicitud, conforme a la Ley 1581 de 2012.</label>
+          {msg && <p className="msg">{msg}</p>}<button className="btn">Enviar solicitud</button></form>
+        <h3 className="gt">¿Ya radicaste una solicitud?</h3>
+        <div className="lnk"><input placeholder="Radicado (ej. PQRS-2026-0001)" value={cr} onChange={e => setCr(e.target.value)} /><input type="email" placeholder="Tu correo" value={ce} onChange={e => setCe(e.target.value)} /><button className="btn ghost" onClick={consultar}>Consultar</button></div>
+        {est && (est.error ? <p className="msg">{est.error}</p> : <div className="com"><b>{est.radicado}</b> · {TIPO_Q[est.tipo]} · {EST_Q[est.estado]}<small>Fecha límite: {fecha(est.fecha_limite)}</small>{est.respuesta && <p><b>Respuesta:</b> {est.respuesta}</p>}</div>)}</>}
+    </PubLayout>
+  )
+}
+
+function EncuestasProyecto({ p }) {
+  const [l, setL] = useState([]), [ok, setOk] = useState('')
+  const cargar = useCallback(async () => { const { data } = await supabase.from('encuestas').select('*').eq('proyecto_id', p.id).order('created_at', { ascending: false }); setL(data || []) }, [p.id])
+  useEffect(() => { cargar() }, [cargar])
+  const link = e => `${window.location.origin}/?encuesta=${e.token}`
+  const msg = e => `Hola, para Ecogis Geomatic S.A.S. su opinión sobre el proyecto "${p.nombre}" es muy importante. Responder toma 1 minuto: ${link(e)}`
+  return (
+    <div className="coms"><b>Encuesta de satisfacción</b> <button className="btn ghost" onClick={async () => { await supabase.from('encuestas').insert({ proyecto_id: p.id, created_by: ACTOR.id }); registrar('Creó encuesta', p.nombre); cargar() }}>+ Crear enlace</button>
+      {l.map(e => <div key={e.id} className="lnk"><input readOnly value={link(e)} onFocus={x => x.target.select()} />
+        {e.respondida_at ? <span className="sem verde">Respondida · {Math.round(((e.p1 + e.p2 + e.p3 + e.p4) / 4) * 20)} %</span> : <>
+          <button className="btn" onClick={async () => { await navigator.clipboard.writeText(link(e)); setOk(e.id) }}>{ok === e.id ? '¡Copiado!' : 'Copiar'}</button>
+          <a className="btn ghost" target="_blank" rel="noopener noreferrer" href={wa(msg(e))}>WhatsApp</a>
+          <a className="btn ghost" href={'mailto:?subject=' + encodeURIComponent('Encuesta de satisfacción · Ecogis Geomatic') + '&body=' + encodeURIComponent(msg(e))}>Correo</a></>}
+        {e.comentario && <small>“{e.comentario}”</small>}</div>)}
+    </div>
+  )
+}
+
+function Pqrs({ perfil }) {
+  const [l, setL] = useState([]), [sel, setSel] = useState(null), [fe, setFe] = useState(''), [ok, setOk] = useState(false)
+  const cargar = useCallback(async () => { const { data } = await supabase.from('pqrs').select('*').order('created_at', { ascending: false }); setL(data || []) }, [])
+  useEffect(() => { cargar() }, [cargar])
+  if (perfil.rol !== 'admin') return <div className="panel solo"><div className="vacio">Solo los administradores gestionan las PQRS porque contienen datos personales.</div></div>
+  const pub = `${window.location.origin}/?pqrs=1`, v = l.filter(x => !fe || x.estado === fe)
+  const guardar = async () => {
+    const d = { estado: sel.estado, respuesta: sel.respuesta || null }; if (sel.estado === 'respondida' && !sel.respondida_at) d.respondida_at = new Date().toISOString()
+    const { error } = await supabase.from('pqrs').update(d).eq('id', sel.id); if (error) return alert(error.message)
+    registrar('Gestionó PQRS', `${sel.radicado} → ${EST_Q[sel.estado]}`); setSel(null); cargar()
+  }
+  return (
+    <div className="panel solo"><div className="head"><div><h2>PQRS</h2><p className="muted">Peticiones, quejas, reclamos y sugerencias de clientes. Enlace público del formulario:</p></div>
+      <select value={fe} onChange={e => setFe(e.target.value)}><option value="">Todas</option>{Object.entries(EST_Q).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></div>
+      <div className="lnk"><input readOnly value={pub} onFocus={e => e.target.select()} /><button className="btn" onClick={async () => { await navigator.clipboard.writeText(pub); setOk(true) }}>{ok ? '¡Copiado!' : 'Copiar enlace'}</button></div>
+      {!v.length ? <div className="vacio">No hay solicitudes</div> : <div className="tabla-w"><table><thead><tr><th>Radicado</th><th>Tipo</th><th>Solicitante</th><th>Asunto</th><th>Estado</th><th>Plazo</th></tr></thead>
+        <tbody>{v.map(x => { const [c, t] = ['respondida', 'cerrada'].includes(x.estado) ? ['verde', '—'] : semaforo(x.fecha_limite); return <tr key={x.id} className="clic" onClick={() => setSel(x)}><td>{x.radicado}</td><td>{TIPO_Q[x.tipo]}</td><td>{x.nombre}</td><td>{x.asunto}</td><td>{EST_Q[x.estado]}</td><td><span className={'sem ' + c}>{t}</span></td></tr> })}</tbody></table></div>}
+      {sel && <div className="modal" onClick={() => setSel(null)}><div className="dlg" onClick={e => e.stopPropagation()}>
+        <h3>{sel.radicado} · {TIPO_Q[sel.tipo]}</h3><p><b>{sel.nombre}</b> · {sel.email}{sel.telefono ? ' · ' + sel.telefono : ''}{sel.documento ? ' · Doc. ' + sel.documento : ''}</p>
+        <p><b>{sel.asunto}</b></p><p className="com">{sel.mensaje}</p><small>Recibida {new Date(sel.created_at).toLocaleString('es-CO')} · plazo {fecha(sel.fecha_limite)}</small>
+        <div className="frm"><label>Estado<select value={sel.estado} onChange={e => setSel({ ...sel, estado: e.target.value })}>{Object.entries(EST_Q).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></label></div>
+        <label className="et">Respuesta<textarea rows={4} value={sel.respuesta || ''} onChange={e => setSel({ ...sel, respuesta: e.target.value })} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }} /></label>
+        <div className="dact"><a className="btn ghost" href={`mailto:${sel.email}?subject=${encodeURIComponent('Respuesta a su solicitud ' + sel.radicado)}&body=${encodeURIComponent(sel.respuesta || '')}`}>Responder por correo</a><button className="btn ghost" onClick={() => setSel(null)}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div></div></div>}
+    </div>
+  )
+}
+
+function EnlacesFirma({ titulo, items, onClose }) {
+  const [it, setIt] = useState(items), [ok, setOk] = useState('')
+  const link = x => `${window.location.origin}/?firma=${x.token}`
+  const msg = x => `Hola ${x.nombre}, Ecogis Geomatic S.A.S. te envía "${titulo}" para firma electrónica: ${link(x)}\nEl PIN de acceso te lo daré por otro medio.`
+  const nuevo = async x => { const pin = pin6(); const { data, error } = await supabase.rpc('regenerar_firmante', { p_fid: x.id, p_pin: pin }); if (error) return alert(error.message); setIt(it.map(y => (y.id === x.id ? { ...y, token: data, pin } : y))) }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>Enlaces de firma</h3><p className="muted">Envía el <b>enlace</b> por un medio (WhatsApp o correo) y dile el <b>PIN</b> por otro (llamada o mensaje aparte). Así solo quien tiene ambos puede firmar. El PIN no se puede volver a ver: si se pierde, genera uno nuevo.</p>
+      {it.length === 0 && <p className="vacio">No hay firmantes externos pendientes</p>}
+      {it.map(x => <div key={x.id} className="com"><b>{x.nombre}</b>{x.pin && <div className="pinbig">PIN: {x.pin}</div>}
+        <div className="lnk"><input readOnly value={link(x)} onFocus={e => e.target.select()} /><button className="btn" onClick={async () => { await navigator.clipboard.writeText(link(x)); setOk(x.id) }}>{ok === x.id ? '¡Copiado!' : 'Copiar'}</button>
+          <a className="btn ghost" target="_blank" rel="noopener noreferrer" href={wa(msg(x))}>WhatsApp</a><a className="btn ghost" href={'mailto:?subject=' + encodeURIComponent('Firma de documento · Ecogis Geomatic') + '&body=' + encodeURIComponent(msg(x))}>Correo</a><button className="chip no" onClick={() => nuevo(x)}>Nuevo PIN y enlace</button></div></div>)}
+      <div className="dact"><button className="btn" onClick={onClose}>Listo</button></div>
+    </div></div>
+  )
+}
+
+function NuevaFirma({ onClose, onCreada }) {
+  const us = useUsuarios()
+  const [doc, setDoc] = useState(null), [q, setQ] = useState(''), [res, setRes] = useState([]), [titulo, setTitulo] = useState(''), [mensaje, setMensaje] = useState('')
+  const [fs, setFs] = useState([]), [ext, setExt] = useState({ nombre: '', email: '', cedula: '' }), [uid, setUid] = useState(''), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
+  const buscar = async v => { setQ(v); if (v.trim().length < 2) return setRes([]); const { data } = await supabase.from('documents').select('id,nombre,path').is('deleted_at', null).ilike('nombre', `%${v.trim().replace(/[%,]/g, '')}%.pdf`).limit(8); setRes(data || []) }
+  const addInt = () => { const u = us.find(x => x.id === uid); if (!u || fs.some(f => f.user_id === uid)) return; setFs([...fs, { tipo: 'interno', user_id: uid, nombre: u.nombre || u.email }]); setUid('') }
+  const addExt = () => { if (!ext.nombre.trim()) return setMsg('Escribe el nombre de la persona externa.'); setMsg(''); setFs([...fs, { tipo: 'externo', nombre: ext.nombre.trim(), email: ext.email.trim(), cedula: ext.cedula.trim(), pin: pin6() }]); setExt({ nombre: '', email: '', cedula: '' }) }
+  const crear = async () => {
+    if (!doc) return setMsg('Elige el PDF a firmar.'); if (!fs.length) return setMsg('Agrega al menos un firmante.')
+    setEnv(true); setMsg('')
+    try {
+      const hash = await sha256(await (await fetch(await signed(doc.path))).arrayBuffer())
+      const { data, error } = await supabase.rpc('crear_solicitud_firma', { p_document: doc.id, p_titulo: titulo.trim() || doc.nombre, p_mensaje: mensaje.trim() || null, p_hash: hash, p_firmantes: fs })
+      if (error) throw error
+      registrar('Solicitó firmas', titulo.trim() || doc.nombre)
+      const ext2 = data.firmantes.filter(x => x.tipo === 'externo').map(x => ({ ...x, pin: fs.find(f => f.tipo === 'externo' && f.nombre === x.nombre)?.pin }))
+      onCreada(titulo.trim() || doc.nombre, ext2)
+    } catch (e) { setMsg(e.message || 'No se pudo crear la solicitud'); setEnv(false) }
+  }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>Nueva solicitud de firma</h3>
+      <label className="et">Documento (solo PDF): {doc ? <b>{doc.nombre} <button className="x2" onClick={() => setDoc(null)}>×</button></b> : 'ninguno'}<input placeholder="Busca el PDF por nombre…" value={q} onChange={e => buscar(e.target.value)} /></label>
+      {res.map(r => <button key={r.id} className="nav small" onClick={() => { setDoc(r); setTitulo(r.nombre.replace(/\.pdf$/i, '')); setRes([]); setQ('') }}>{r.nombre}</button>)}
+      <div className="frm"><label>Título<input value={titulo} onChange={e => setTitulo(e.target.value)} /></label><label>Mensaje para los firmantes<input value={mensaje} onChange={e => setMensaje(e.target.value)} /></label></div>
+      <b>Firmantes</b>{fs.map((f, i) => <div key={i} className="apr">{f.tipo === 'interno' ? 'Ecogis' : 'Externo'} · {f.nombre} <button className="x2" onClick={() => setFs(fs.filter((_, j) => j !== i))}>×</button></div>)}
+      <div className="lnk"><select value={uid} onChange={e => setUid(e.target.value)}><option value="">Persona de Ecogis…</option>{us.map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select><button className="btn ghost" onClick={addInt}>Agregar</button></div>
+      <div className="lnk"><input placeholder="Externo: nombre" value={ext.nombre} onChange={e => setExt({ ...ext, nombre: e.target.value })} /><input placeholder="correo (opcional)" value={ext.email} onChange={e => setExt({ ...ext, email: e.target.value })} /><button className="btn ghost" onClick={addExt}>Agregar externo</button></div>
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={crear}>{env ? 'Creando…' : 'Crear solicitud'}</button></div>
+    </div></div>
+  )
+}
+
+function Firmas({ perfil }) {
+  const [ss, setSs] = useState([]), [fm, setFm] = useState([]), [docs, setDocs] = useState({}), [nuevo, setNuevo] = useState(false), [firmando, setFirmando] = useState(null), [enl, setEnl] = useState(null), [prev, setPrev] = useState(null), [msg, setMsg] = useState('')
+  const cargar = useCallback(async () => {
+    const { data: s } = await supabase.from('firmas_solicitudes').select('*').order('created_at', { ascending: false }); setSs(s || [])
+    const { data: f } = await supabase.from('firmas_firmantes').select('id,solicitud_id,tipo,user_id,nombre,email,cedula,estado,firmado_at,ip,firma_png,hash_firmado,motivo'); setFm(f || [])
+    const ids = [...new Set((s || []).flatMap(x => [x.document_id, x.doc_firmado_id]).filter(Boolean))]
+    if (ids.length) { const { data: d } = await supabase.from('documents').select('*').in('id', ids); setDocs(Object.fromEntries((d || []).map(x => [x.id, x]))) }
+  }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const mias = fm.filter(f => f.user_id === perfil.id && f.estado === 'pendiente' && ss.find(x => x.id === f.solicitud_id)?.estado === 'abierta')
+  const verEnlaces = async s => { const { data, error } = await supabase.rpc('ver_enlaces_firma', { p_sid: s.id }); if (error) return setMsg(error.message); setEnl({ titulo: s.titulo, items: (data || []).filter(x => x.estado === 'pendiente') }) }
+  const cancelar = async s => { if (!(await dlg.confirmar({ titulo: 'Cancelar solicitud de firma', mensaje: 'Los enlaces enviados dejarán de funcionar.', confirmarTexto: 'Cancelar solicitud', cancelarTexto: 'Volver', peligro: true, icono: 'pen' }))) return; await supabase.from('firmas_solicitudes').update({ estado: 'cancelada' }).eq('id', s.id); registrar('Canceló solicitud de firma', s.titulo); cargar() }
+  const generar = async s => {
+    setMsg('Generando PDF firmado…')
+    try {
+      await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', 'PDFLib')
+      const { PDFDocument, StandardFonts, rgb } = window.PDFLib, d = docs[s.document_id]
+      const bytes = await (await fetch(await signed(d.path))).arrayBuffer()
+      if ((await sha256(bytes)) !== s.hash_documento) return setMsg('El archivo original cambió; no se puede generar el PDF firmado.')
+      const pdf = await PDFDocument.load(bytes), font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold)
+      const wa1 = x => String(x ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?')
+      let page = pdf.addPage([595, 842]), y = 800
+      const t = (txt, o = {}) => { if (y < 70) { page = pdf.addPage([595, 842]); y = 800 } page.drawText(wa1(txt), { x: 50, y, size: o.size || 10, font: o.bold ? bold : font, color: rgb(0.2, 0.28, 0.27), maxWidth: 495 }); y -= o.dy || 15 }
+      t('CERTIFICADO DE FIRMAS ELECTRONICAS', { size: 16, bold: true, dy: 26 }); t('Ecogis Geomatic S.A.S. - Gerencia Ecogis Geomatic', { dy: 20 })
+      t('Documento: ' + d.nombre, { bold: true }); t('Titulo: ' + s.titulo); t('Huella SHA-256 del documento original:'); t(s.hash_documento, { size: 8, dy: 22 })
+      for (const f of fm.filter(x => x.solicitud_id === s.id)) {
+        if (y < 190) { page = pdf.addPage([595, 842]); y = 800 }
+        t(`${f.nombre} (${f.tipo === 'interno' ? 'Ecogis, cuenta verificada' : 'externo, enlace + PIN'})`, { bold: true }); if (f.cedula) t('Documento de identidad: ' + f.cedula); if (f.email) t('Correo: ' + f.email)
+        t(`Estado: ${f.estado === 'firmado' ? 'FIRMADO' : f.estado.toUpperCase()} - ${f.firmado_at ? new Date(f.firmado_at).toLocaleString('es-CO') : ''}`); t('IP: ' + (f.ip || 'no disponible'), { dy: 8 })
+        if (f.firma_png) { const img = await pdf.embedPng(f.firma_png); const w = 150, h = (img.height / img.width) * w; y -= h; page.drawImage(img, { x: 50, y, width: w, height: h }); y -= 6 }
+        y -= 14
+      }
+      t('Este certificado deja constancia de la voluntad de firmar por medios electronicos. No equivale a una firma digital emitida por una entidad de certificacion.', { size: 8 })
+      const out = await pdf.save(), base = d.nombre.replace(/\.pdf$/i, ''), path = `${d.folder_id || 'raiz'}/${Date.now()}-${(base + '_firmado').replace(/[^\w.\-]/g, '_')}.pdf`
+      const up = await supabase.storage.from('documentos').upload(path, new Blob([out], { type: 'application/pdf' })); if (up.error) throw up.error
+      const { data: nd, error } = await supabase.from('documents').insert({ folder_id: d.folder_id, nombre: base + '_firmado.pdf', path, tamano: out.length, tipo: 'application/pdf', categoria: d.categoria, estado: 'vigente', uploaded_by: perfil.id, uploaded_by_nombre: perfil.nombre || perfil.email }).select().single(); if (error) throw error
+      await supabase.from('firmas_solicitudes').update({ doc_firmado_id: nd.id }).eq('id', s.id); registrar('Generó PDF firmado', base); setMsg(''); cargar()
+    } catch (e) { setMsg('No se pudo generar el PDF firmado: ' + (e.message || e)) }
+  }
+  const chip = e => <span className={'est ' + (e === 'firmado' || e === 'completa' ? '' : e === 'pendiente' || e === 'abierta' ? 'revision' : 'borrador')}>{e === 'firmado' ? 'Firmado' : e === 'completa' ? 'Completa' : e === 'abierta' ? 'Abierta' : e === 'pendiente' ? 'Pendiente' : e === 'rechazado' ? 'Rechazó' : 'Cancelada'}</span>
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Firmas electrónicas</h2><p className="muted">Firma documentos PDF y pídele firma a clientes y empleados.</p></div><button className="btn" onClick={() => setNuevo(true)}>+ Solicitar firmas</button></div>
+      {msg && <p className="msg ok">{msg}</p>}
+      <h3 className="gt">Pendientes por firmar ({mias.length})</h3>
+      {!mias.length ? <div className="vacio">No tienes documentos por firmar</div> : mias.map(f => { const s = ss.find(x => x.id === f.solicitud_id); return <div key={f.id} className="lnk"><span><b>{s?.titulo}</b></span><button className="btn" onClick={() => setFirmando({ f, s })}>Revisar y firmar</button></div> })}
+      <h3 className="gt">Solicitudes</h3>
+      {!ss.length ? <div className="vacio">Aún no hay solicitudes de firma</div> : ss.map(s => <div key={s.id} className="com"><b>{s.titulo}</b> {chip(s.estado)} <small>{docs[s.document_id]?.nombre} · {fecha(s.created_at)}</small>
+        {fm.filter(f => f.solicitud_id === s.id).map(f => <div key={f.id} className="apr">{f.tipo === 'interno' ? 'Ecogis ·' : 'Externo ·'} {f.nombre} — {chip(f.estado)}{f.firmado_at && ` · ${new Date(f.firmado_at).toLocaleString('es-CO')}`}{f.motivo && <small>Motivo: {f.motivo}</small>}</div>)}
+        <div className="lnk">{s.estado === 'abierta' && (s.creada_por === perfil.id || perfil.rol === 'admin') && <><button className="btn ghost" onClick={() => verEnlaces(s)}>Enlaces para externos</button><button className="chip no" onClick={() => cancelar(s)}>Cancelar</button></>}
+          {s.estado === 'completa' && !s.doc_firmado_id && (s.creada_por === perfil.id || perfil.rol === 'admin') && <button className="btn" onClick={() => generar(s)}>Generar PDF firmado</button>}
+          {s.doc_firmado_id && docs[s.doc_firmado_id] && <button className="btn ghost" onClick={() => setPrev(docs[s.doc_firmado_id])}>Ver PDF firmado</button>}</div></div>)}
+      {nuevo && <NuevaFirma onClose={() => setNuevo(false)} onCreada={(titulo, items) => { setNuevo(false); cargar(); if (items.length) setEnl({ titulo, items }) }} />}
+      {enl && <EnlacesFirma titulo={enl.titulo} items={enl.items} onClose={() => setEnl(null)} />}
+      {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
+      {firmando && <div className="modal" onClick={() => setFirmando(null)}><div className="pv" onClick={e => e.stopPropagation()}><div className="pvh"><b>{firmando.s?.titulo}</b><button className="btn ghost" onClick={() => setFirmando(null)}>Cerrar</button></div>
+        <div className="pvb" style={{ display: 'block', overflow: 'auto', padding: 16 }}><PanelFirma path={docs[firmando.s.document_id]?.path} hashEsperado={firmando.s.hash_documento} onFirmar={async x => { const { error } = await supabase.rpc('firmar_interno', { p_firmante: firmando.f.id, p_firma: x.firma, p_hash: x.hash, p_ua: navigator.userAgent }); if (error) return error.message; registrar('Firmó electrónicamente', firmando.s.titulo); setFirmando(null); cargar() }} /></div></div></div>}
+    </div>
+  )
+}
+
+const Mini = ({ blob }) => { const [u, setU] = useState(); useEffect(() => { const x = URL.createObjectURL(blob); setU(x); return () => URL.revokeObjectURL(x) }, [blob]); return <img src={u} alt="" className="mini" /> }
+
+function FormReporte({ r, cat, perfil, onClose }) {
+  const [f, setF] = useState(r || { id: uuid(), proyecto_id: '', fecha: hoyStr(), hora: new Date().toTimeString().slice(0, 5), ubicacion: null, clima: '', personal: '', equipos: [], actividades: '', observaciones: '', checklist: {}, dron: false, dron_checklist: {}, incidente: false, incidente_detalle: '', fotos: [] })
+  const [msg, setMsg] = useState(''), [proc, setProc] = useState(false), cam = useRef(), gal = useRef()
+  const set = k => e => setF(x => ({ ...x, [k]: e.target.value }))
+  const ubic = async () => { setProc(true); const u = await ubicar(); setProc(false); if (u) setF(x => ({ ...x, ubicacion: u })); else setMsg('No se pudo obtener la ubicación. Revisa el permiso de ubicación del navegador.') }
+  useEffect(() => { if (!r) ubic() }, [])
+  const fotos = async files => {
+    setProc(true); const u = await ubicar(8000), nuevas = []
+    for (const file of files) nuevas.push({ id: uuid(), blob: await comprimir(file), lat: u?.lat ?? f.ubicacion?.lat ?? null, lng: u?.lng ?? f.ubicacion?.lng ?? null, at: new Date().toISOString(), pie: '' })
+    setF(x => ({ ...x, fotos: [...x.fotos, ...nuevas] })); setProc(false)
+  }
+  const guardar = async enviar => {
+    if (!f.proyecto_id) return setMsg('Elige el proyecto.'); if (!f.actividades.trim()) return setMsg('Describe las actividades realizadas.')
+    await idbPoner({ ...f, estado: enviar ? 'pendiente' : 'borrador', error: null, user_id: perfil.id, autor: perfil.nombre || perfil.email, creado_at: f.creado_at || new Date().toISOString(), progreso: f.progreso || { fotos: {} } })
+    avisarReportes(); if (enviar) sincronizarReportes(); onClose()
+  }
+  const chk = (lista, clave) => lista.map((x, i) => <label key={i} className="chk"><input type="checkbox" checked={!!f[clave][i]} onChange={e => setF(y => ({ ...y, [clave]: { ...y[clave], [i]: e.target.checked } }))} /> {x}</label>)
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>{r ? 'Editar reporte de campo' : 'Nuevo reporte de campo'}</h3>
+      <div className="frm">
+        <label className="et2">Proyecto<select value={f.proyecto_id} onChange={set('proyecto_id')}><option value="">Elige el proyecto…</option>{cat.proyectos.map(p => <option key={p.id} value={p.id}>{p.codigo} · {p.nombre}</option>)}</select></label>
+        <label>Fecha<input type="date" value={f.fecha} onChange={set('fecha')} /></label><label>Hora<input type="time" value={f.hora} onChange={set('hora')} /></label>
+        <label>Clima<select value={f.clima} onChange={set('clima')}><option value="">—</option>{CLIMAS.map(c => <option key={c}>{c}</option>)}</select></label>
+        <label>Personal en campo<input value={f.personal} onChange={set('personal')} placeholder="Nombres" /></label>
+      </div>
+      <p>Ubicación: {f.ubicacion ? `${f.ubicacion.lat}, ${f.ubicacion.lng} (±${f.ubicacion.prec} m)` : 'Sin ubicación'} <button className="chip si" onClick={ubic}>Tomar ubicación</button></p>
+      <b>Equipos usados</b><div className="plist">{cat.equipos.map(e => <label key={e.id} className="chk"><input type="checkbox" checked={f.equipos.includes(e.id)} onChange={x => setF(y => ({ ...y, equipos: x.target.checked ? [...y.equipos, e.id] : y.equipos.filter(i => i !== e.id) }))} /> {e.codigo} · {e.nombre}</label>)}{!cat.equipos.length && <small>Sin equipos cargados (se actualizan cuando abres la página con internet).</small>}</div>
+      <label className="et">Actividades realizadas<textarea rows={4} value={f.actividades} onChange={set('actividades')} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }} /></label>
+      <label className="et">Observaciones y novedades<textarea rows={3} value={f.observaciones} onChange={set('observaciones')} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }} /></label>
+      <b>Lista de chequeo de seguridad</b>{chk(CHK_SEG, 'checklist')}
+      <label className="chk"><b><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /> Hubo operación con dron</b></label>{f.dron && chk(CHK_DRON, 'dron_checklist')}
+      <label className="chk"><b><input type="checkbox" checked={f.incidente} onChange={e => setF({ ...f, incidente: e.target.checked })} /> Hubo accidente o incidente</b></label>{f.incidente && <label className="et">¿Qué pasó?<input value={f.incidente_detalle} onChange={set('incidente_detalle')} /></label>}
+      <b>Fotos ({f.fotos.length})</b>
+      <div className="lnk"><button className="btn ghost" onClick={() => cam.current.click()}>Tomar foto</button><button className="btn ghost" onClick={() => gal.current.click()}>Elegir de la galería</button>{proc && <small>Procesando…</small>}</div>
+      <input ref={cam} type="file" accept="image/*" capture="environment" hidden onChange={e => { fotos([...e.target.files]); e.target.value = '' }} /><input ref={gal} type="file" accept="image/*" multiple hidden onChange={e => { fotos([...e.target.files]); e.target.value = '' }} />
+      <div className="fotos">{f.fotos.map(ft => <div key={ft.id}><Mini blob={ft.blob} /><input placeholder="Descripción" value={ft.pie} onChange={e => setF(y => ({ ...y, fotos: y.fotos.map(z => (z.id === ft.id ? { ...z, pie: e.target.value } : z)) }))} /><button className="x2" onClick={() => setF(y => ({ ...y, fotos: y.fotos.filter(z => z.id !== ft.id) }))}>× quitar</button></div>)}</div>
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn ghost" onClick={() => guardar(false)}>Guardar borrador</button><button className="btn" onClick={() => guardar(true)}>Guardar y enviar</button></div>
+      <small>{navigator.onLine ? 'Se enviará ahora.' : 'Sin internet: se guarda en tu celular y se envía solo cuando vuelva la señal.'}</small>
+    </div></div>
+  )
+}
+
+function Campo({ perfil }) {
+  const [l, setL] = useState([]), [edit, setEdit] = useState(null), [cat, setCat] = useState(leerCat()), [srv, setSrv] = useState([]), [prev, setPrev] = useState(null)
+  const cargar = useCallback(async () => setL((await idbTodos()).sort((a, b) => (b.creado_at || '').localeCompare(a.creado_at || ''))), [])
+  useEffect(() => {
+    cargar(); window.addEventListener('geoteca-reportes', cargar); navigator.storage?.persist?.()
+    refrescarCat().then(setCat)
+    if (navigator.onLine) supabase.from('reportes_campo').select('id,fecha,hora,proyecto_id,actividades,pdf_document_id').order('created_at', { ascending: false }).limit(15).then(({ data }) => setSrv(data || []))
+    return () => window.removeEventListener('geoteca-reportes', cargar)
+  }, [cargar])
+  const pn = id => { const p = cat.proyectos.find(x => x.id === id); return p ? `${p.codigo} · ${p.nombre}` : 'Proyecto' }
+  const ESTADO = { borrador: ['borrador', 'Borrador'], pendiente: ['revision', navigator.onLine ? 'En cola' : 'Esperando internet'], enviando: ['revision', 'Enviando…'], error: ['borrador', 'Error'] }
+  const verPdf = async id => { const { data } = await supabase.from('documents').select('*').eq('id', id).maybeSingle(); if (data) setPrev(data) }
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Reportes de campo</h2><p className="muted">Funcionan sin internet: se guardan en tu celular y se envían solos cuando vuelve la señal (con la página abierta).</p></div><button className="btn" onClick={() => setEdit({})}>+ Nuevo reporte</button></div>
+      {l.length > 0 && <><h3 className="gt">En este celular ({l.length})</h3>
+        {navigator.onLine && l.some(r => r.estado !== 'borrador') && <button className="btn ghost" onClick={() => sincronizarReportes()}>Enviar ahora</button>}
+        {l.map(r => { const [c, t] = ESTADO[r.estado] || ESTADO.borrador; return <div key={r.id} className="com"><b>{pn(r.proyecto_id)}</b> · {r.fecha} {r.hora} <span className={'est ' + c}>{t}</span><small>{r.fotos.length} foto(s) · {r.actividades.slice(0, 80)}</small>{r.error && <small className="rojo">{r.error}</small>}
+          <div className="lnk">{r.estado !== 'enviando' && <button className="chip si" onClick={() => setEdit(r)}>Editar</button>}{r.estado === 'borrador' && <button className="btn" onClick={async () => { await idbPoner({ ...r, estado: 'pendiente' }); avisarReportes(); sincronizarReportes() }}>Enviar</button>}
+            {r.estado !== 'enviando' && <button className="chip no" onClick={async () => { if (await dlg.confirmar({ titulo: 'Eliminar reporte del celular', mensaje: '¿Eliminar este reporte del celular? No se podrá recuperar.', confirmarTexto: 'Eliminar', peligro: true, icono: 'trash' })) { await idbBorrar(r.id); avisarReportes() } }}>Eliminar</button>}</div></div> })}</>}
+      <h3 className="gt">Enviados recientemente</h3>
+      {!srv.length ? <div className="vacio">{navigator.onLine ? 'Aún no hay reportes enviados' : 'Se muestran cuando tengas internet'}</div> : srv.map(r => <div key={r.id} className="apr"><b>{pn(r.proyecto_id)}</b> · {r.fecha} {r.hora} <small>{(r.actividades || '').slice(0, 100)}</small>{r.pdf_document_id && <button className="chip si" onClick={() => verPdf(r.pdf_document_id)}>Ver PDF</button>}</div>)}
+      {edit && <FormReporte r={edit.id ? edit : null} cat={cat} perfil={perfil} onClose={() => setEdit(null)} />}
+      {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
+    </div>
+  )
+}
+
+function SinConexion({ onCampo }) {
+  return <div className="panel solo"><div className="vacio"><b>Sin conexión a internet</b><p>Esta sección necesita internet. Puedes seguir llenando reportes de campo: se guardan en tu celular y se envían solos cuando vuelva la señal.</p><button className="btn" onClick={onCampo}>Ir a Reportes de campo</button></div></div>
+}
+
+function Grupos() {
+  const [gs, setGs] = useState([]), [ms, setMs] = useState([]), [us, setUs] = useState([])
+  const cargar = useCallback(async () => {
+    const { data: g } = await supabase.from('grupos').select('*').order('nombre'); setGs(g || [])
+    const { data: m } = await supabase.from('grupo_miembros').select('*'); setMs(m || [])
+    const { data: u } = await supabase.from('profiles').select('id,nombre,email').eq('activo', true).order('nombre'); setUs(u || [])
+  }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const crear = async () => { const n = await dlg.pedir({ titulo: 'Nueva área de trabajo', etiqueta: 'Nombre del área', placeholder: 'ej. Técnica, Administrativa, Talento Humano', requerido: true, confirmarTexto: 'Crear área', icono: 'users' }); if (!n?.trim()) return; const { error } = await supabase.from('grupos').insert({ nombre: n.trim() }); if (error) alert(error.message); cargar() }
+  const marcar = async (g, u, on) => { if (on) await supabase.from('grupo_miembros').insert({ grupo_id: g.id, user_id: u.id }); else await supabase.from('grupo_miembros').delete().eq('grupo_id', g.id).eq('user_id', u.id); registrar(on ? 'Agregó a grupo' : 'Quitó de grupo', `${g.nombre}: ${u.nombre || u.email}`); cargar() }
+  return (
+    <div style={{ marginTop: 32 }}><div className="head"><div><h3 className="gt" style={{ margin: 0 }}>Áreas de trabajo</h3><p className="muted">Agrupa a las personas por dependencia y dale acceso a una carpeta privada a toda un área (clic derecho en la carpeta → Permisos y privacidad).</p></div><button className="btn" onClick={crear}>+ Nueva área</button></div>
+      {!gs.length && <div className="vacio">Aún no hay áreas. Crea la primera, por ejemplo “Dirección Técnica / Operaciones”.</div>}
+      {gs.map(g => <div key={g.id} className="com"><b>{g.nombre}</b> <button className="x2" onClick={async () => { if (await dlg.confirmar({ titulo: 'Eliminar área', mensaje: `¿Eliminar el área "${g.nombre}"?`, confirmarTexto: 'Eliminar', peligro: true, icono: 'users' })) { await supabase.from('grupos').delete().eq('id', g.id); cargar() } }}>× eliminar área</button>
+        <div className="plist">{us.map(u => <label key={u.id} className="chk"><input type="checkbox" checked={ms.some(m => m.grupo_id === g.id && m.user_id === u.id)} onChange={e => marcar(g, u, e.target.checked)} /> {u.nombre || u.email}</label>)}</div></div>)}
+    </div>
+  )
+}
+
+function Drive({ perfil, q, inicio, irVista }) {
+  const [folders, setFolders] = useState([]), [docs, setDocs] = useState([]), [cur, setCur] = useState(null), [idx, setIdx] = useState(0)
+  const [vista, setVista] = useState('grid'), [ft, setFt] = useState(''), [menu, setMenu] = useState(null), [nuevo, setNuevo] = useState(false)
+  const [prev, setPrev] = useState(null), [share, setShare] = useState(null), [pend, setPend] = useState(null)
+  const [over, setOver] = useState(false), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [rec, setRec] = useState(false), [uso, setUso] = useState(0), [perm, setPerm] = useState(null), [prog, setProg] = useState(null), [ficha, setFicha] = useState(null), [favs, setFavs] = useState(new Set())
+  const drag = useRef(null), inp = useRef(), mx = useRef(0), nvInp = useRef(), nvDoc = useRef(null), dirInp = useRef()
+
+  const cargar = useCallback(async () => {
+    const { data: f } = await supabase.from('folders').select('*').is('deleted_at', null).order('nombre'); setFolders(f || [])
+    const { data: fv } = await supabase.from('favoritos').select('item_type,item_id'); setFavs(new Set((fv || []).map(x => x.item_type + x.item_id)))
+    let qq = supabase.from('documents').select('*').order('nombre')
+    qq = q ? qq.or(`nombre.ilike.%${q.replace(/[,(){}"]/g, '')}%,etiquetas.cs.{${q.toLowerCase().replace(/[,(){}"\s]/g, '')}}`) : rec ? supabase.from('documents').select('*').order('created_at', { ascending: false }).limit(30) : cur ? qq.eq('folder_id', cur) : qq.is('folder_id', null)
+    const { data: d } = await qq.is('deleted_at', null); setDocs(d || [])
+    const { data: u } = await supabase.from('documents').select('tamano'); setUso((u || []).reduce((a, x) => a + (x.tamano || 0), 0))
+  }, [cur, q, rec])
+  useEffect(() => { cargar() }, [cargar])
+  useEffect(() => {
+    window.history.replaceState({ f: null, i: 0 }, '')
+    const p = e => { setRec(false); setCur(e.state?.f ?? null); setIdx(e.state?.i ?? 0) }
+    const c = () => { setMenu(null); setNuevo(false) }
+    window.addEventListener('popstate', p); window.addEventListener('click', c)
+    return () => { window.removeEventListener('popstate', p); window.removeEventListener('click', c) }
+  }, [])
+  const ir = id => { const i = (window.history.state?.i ?? 0) + 1; mx.current = i; window.history.pushState({ f: id, i }, ''); setRec(false); setCur(id); setIdx(i) }
+
+  useEffect(() => { if (inicio) ir(inicio.id) }, [inicio])
+  const descend = id => [id, ...folders.filter(f => f.parent_id === id).flatMap(f => descend(f.id))]
+  const actual = folders.find(x => x.id === cur)
+  const ruta = []; for (let f = actual; f; f = folders.find(x => x.id === f.parent_id)) ruta.unshift(f)
+  const subs = rec && !q ? [] : q ? folders.filter(f => f.nombre.toLowerCase().includes(q.toLowerCase())) : folders.filter(f => f.parent_id === cur)
+  const lista = docs.filter(d => !ft || d.categoria === ft)
+
+  const crearCarpeta = async () => {
+    const nombre = await dlg.pedir({ titulo: 'Nueva carpeta', etiqueta: 'Nombre de la carpeta o proyecto', requerido: true, confirmarTexto: 'Crear', icono: 'folder' }); if (!nombre?.trim()) return
+    const { error } = await supabase.from('folders').insert({ nombre: nombre.trim(), parent_id: cur, created_by: perfil.id })
+    if (error) setMsg(error.message); cargar()
+  }
+  const crearProyecto = async () => {
+    const pr = await pedirProyecto(); if (!pr) return
+    const { cliente, nombre } = pr
+    const { data, error } = await crearProyectoCompleto(cur, folders.filter(f => f.parent_id === cur).map(f => f.nombre), perfil, cliente, nombre)
+    if (error) return setMsg(error.message)
+    await cargar(); ir(data.id)
+  }
+  const alternarFav = async (t, x) => {
+    if (favs.has(t + x.id)) await supabase.from('favoritos').delete().eq('item_type', t).eq('item_id', x.id)
+    else await supabase.from('favoritos').insert({ item_type: t, item_id: x.id, user_id: perfil.id })
+    cargar()
+  }
+  const enviar = async (file, path, nombre) => {
+    setProg({ nombre, pct: 0 })
+    try {
+      if (file.size > 6 * 1024 * 1024) return await subirGrande(file, path, pct => setProg({ nombre, pct }))
+      const { error } = await supabase.storage.from('documentos').upload(path, file); return error
+    } catch (e) { return { message: 'No se pudo subir: ' + (e.message || e) } } finally { setProg(null) }
+  }
+  const nuevaVersion = async file => {
+    const d = nvDoc.current; if (!file || !d) return
+    const pt = (d.version || '1.0').split('.'); pt[pt.length - 1] = String((parseInt(pt[pt.length - 1]) || 0) + 1)
+    const ver = await dlg.pedir({ titulo: 'Subir nueva versión', mensaje: d.nombre, etiqueta: 'Número de la nueva versión', valorInicial: pt.join('.'), requerido: true, confirmarTexto: 'Subir versión', icono: 'download' }); if (!ver?.trim()) return
+    setBusy(true); setMsg('')
+    const path = `${d.folder_id || 'raiz'}/${Date.now()}-${file.name.replace(/[^\w.\-]/g, '_')}`
+    const ue = await enviar(file, path, file.name); if (ue) { setBusy(false); return setMsg(ue.message) }
+    await supabase.from('document_versions').insert({ document_id: d.id, version: d.version, path: d.path, tamano: d.tamano, nombre: d.nombre, created_by: perfil.id })
+    const { error } = await supabase.from('documents').update({ path, tamano: file.size, tipo: file.type, version: ver.trim(), estado: 'borrador' }).eq('id', d.id)
+    if (error) setMsg(error.message); else registrar('Subió nueva versión', `${d.nombre} → v${ver.trim()}`)
+    setBusy(false); cargar()
+  }
+  const bajarZip = async f => {
+    setMsg('Preparando ZIP…')
+    const ids = descend(f.id)
+    const { data } = await supabase.from('documents').select('*').in('folder_id', ids).is('deleted_at', null)
+    if (!data?.length) return setMsg('La carpeta no tiene archivos.')
+    const total = data.reduce((a, d) => a + (d.tamano || 0), 0)
+    if (total > 500 * 1048576 && !(await dlg.confirmar({ titulo: 'ZIP de gran tamaño', mensaje: `El ZIP pesa ${fmt(total)} y puede ser lento o fallar en el navegador. ¿Continuar?`, confirmarTexto: 'Continuar', icono: 'download' }))) return setMsg('')
+    try {
+      await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js', 'JSZip')
+      const zip = new window.JSZip(); let n = 0
+      const ruta = id => { const r = []; for (let x = folders.find(y => y.id === id); x && x.id !== f.parent_id; x = folders.find(y => y.id === x.parent_id)) r.unshift(x.nombre); return r.join('/') }
+      for (const d of data) {
+        const u = await signed(d.path); if (!u) continue
+        zip.file(`${ruta(d.folder_id)}/${d.nombre}`, await (await fetch(u)).blob()); setMsg(`Armando ZIP… ${++n}/${data.length}`)
+      }
+      const out = await zip.generateAsync({ type: 'blob' })
+      const a = document.createElement('a'); a.href = URL.createObjectURL(out); a.download = `${f.nombre}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000)
+      registrar('Descargó carpeta en ZIP', f.nombre); setMsg('')
+    } catch { setMsg('No se pudo armar el ZIP. Prueba con una carpeta más pequeña.') }
+  }
+  const exportarMaestro = async () => {
+    setMsg('Generando listado maestro…')
+    const { data } = await supabase.from('documents').select('*').is('deleted_at', null).order('nombre')
+    try { await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX') } catch { return setMsg('No se pudo cargar el generador de Excel.') }
+    const ruta = id => { const r = []; for (let x = folders.find(y => y.id === id); x; x = folders.find(y => y.id === x.parent_id)) r.unshift(x.nombre); return r.join(' / ') || 'Raíz' }
+    const filas = (data || []).map(d => ({ 'Código': d.codigo || '', Documento: d.nombre, Tipo: d.categoria || '', 'Versión': d.version, Estado: ESTADOS[d.estado] || d.estado, Carpeta: ruta(d.folder_id), 'Subido por': d.uploaded_by_nombre || '', Fecha: fecha(d.created_at), 'Tamaño (KB)': Math.ceil((d.tamano || 0) / 1024) }))
+    const wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(filas), 'Listado maestro')
+    window.XLSX.writeFile(wb, `Listado-Maestro_${new Date().toISOString().slice(0, 10).replaceAll('-', '')}.xlsx`)
+    registrar('Exportó listado maestro', `${filas.length} documentos`); setMsg('')
+  }
+  const subirCarpeta = async lista => {
+    const files = [...lista]; if (!files.length) return
+    setBusy(true); setMsg(''); const mapa = new Map([['', cur]]); let n = 0
+    const asegurar = async partes => {
+      let ruta = '', padre = cur
+      for (const nombre of partes) {
+        ruta += '/' + nombre
+        if (!mapa.has(ruta)) {
+          const ex = folders.find(f => f.parent_id === padre && f.nombre === nombre)
+          if (ex) mapa.set(ruta, ex.id)
+          else { const { data, error } = await supabase.from('folders').insert({ nombre, parent_id: padre, created_by: perfil.id }).select().single(); if (error) throw error; mapa.set(ruta, data.id) }
+        }
+        padre = mapa.get(ruta)
+      }
+      return padre
+    }
+    try {
+      for (const file of files) {
+        const carpeta = await asegurar(file.webkitRelativePath.split('/').slice(0, -1))
+        const path = `${carpeta || 'raiz'}/${Date.now()}-${file.name.replace(/[^\w.\-]/g, '_')}`
+        const ue = await enviar(file, path, file.name); if (ue) { setMsg(ue.message); continue }
+        const { error } = await supabase.from('documents').insert({ folder_id: carpeta, nombre: file.name, path, tamano: file.size, tipo: file.type, categoria: detectar(file.name), uploaded_by: perfil.id, uploaded_by_nombre: perfil.nombre || perfil.email })
+        if (error) setMsg(error.message); else n++
+      }
+    } catch (e) { setMsg(e.message) }
+    setBusy(false); registrar('Subió carpeta', `${files[0].webkitRelativePath.split('/')[0]} (${n} archivos)`); cargar()
+  }
+  const preparar = files => files.length && setPend(files.map(file => ({ file, tipo: detectar(file.name) })))
+  const subir = async arr => {
+    setPend(null); setBusy(true); setMsg('')
+    for (const { file, tipo } of arr) {
+      const path = `${cur || 'raiz'}/${Date.now()}-${file.name.replace(/[^\w.\-]/g, '_')}`
+      const ue = await enviar(file, path, file.name); if (ue) { setMsg(ue.message); continue }
+      const { error } = await supabase.from('documents').insert({ folder_id: cur, nombre: file.name, path, tamano: file.size, tipo: file.type, categoria: tipo, uploaded_by: perfil.id, uploaded_by_nombre: perfil.nombre || perfil.email })
+      if (error) setMsg(error.message); else registrar('Subió', file.name)
+    }
+    setBusy(false); cargar()
+  }
+  const descargar = async d => { const u = await signed(d.path, d.nombre); if (u) { registrar('Descargó', d.nombre); window.open(u, '_blank') } }
+  const renombrar = async (t, x) => { const n = await dlg.pedir({ titulo: t === 'f' ? 'Renombrar carpeta' : 'Renombrar archivo', etiqueta: 'Nuevo nombre', valorInicial: x.nombre, seleccionarNombre: t === 'd', requerido: true, confirmarTexto: 'Renombrar', icono: 'pen' }); if (!n?.trim()) return; await supabase.from(t === 'f' ? 'folders' : 'documents').update({ nombre: n.trim() }).eq('id', x.id); cargar() }
+  const colorear = async (f, c) => { await supabase.from('folders').update({ color: c }).eq('id', f.id); setMenu(null); cargar() }
+  const borrar = async (t, x) => {
+    if (!(await dlg.confirmar({ titulo: 'Enviar a la papelera', mensaje: `¿Enviar "${x.nombre}" a la papelera?${t === 'f' ? ' Se incluye todo su contenido.' : ''} Podrás restaurarlo.`, confirmarTexto: 'Enviar a la papelera', peligro: true, icono: 'trash' }))) return
+    const ts = new Date().toISOString(); setMsg('')
+    if (t === 'd') { const { error } = await supabase.from('documents').update({ deleted_at: ts }).eq('id', x.id); if (error) return setMsg(error.message) }
+    else {
+      const ids = descend(x.id)
+      const { error } = await supabase.from('folders').update({ deleted_at: ts }).in('id', ids).is('deleted_at', null); if (error) return setMsg(error.message)
+      await supabase.from('documents').update({ deleted_at: ts }).in('folder_id', ids).is('deleted_at', null)
+      if (ids.includes(cur)) ir(x.parent_id)
+    }
+    registrar('Envió a la papelera', x.nombre); cargar()
+  }
+  const mover = async dest => {
+    const d = drag.current; drag.current = null; if (!d) return
+    if (d.tipo === 'f') { if (d.id === dest || descend(d.id).includes(dest)) return; await supabase.from('folders').update({ parent_id: dest }).eq('id', d.id) }
+    else await supabase.from('documents').update({ folder_id: dest }).eq('id', d.id)
+    cargar()
+  }
+  const dnd = id => ({ onDragOver: e => drag.current && e.preventDefault(), onDrop: e => { e.stopPropagation(); mover(id) } })
+  const dz = {
+    onDragOver: e => { if (!drag.current && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setOver(true) } }, onDragLeave: () => setOver(false),
+    onDrop: e => { setOver(false); if (e.dataTransfer.files.length) { e.preventDefault(); preparar([...e.dataTransfer.files]) } }
+  }
+  const item = (t, x) => {
+    const f = t === 'f'
+    return (
+      <div key={t + x.id} className="it" draggable onDragStart={e => { drag.current = { tipo: t, id: x.id }; e.dataTransfer.effectAllowed = 'move' }} onDragEnd={() => { drag.current = null }}
+        onClick={() => (f ? ir(x.id) : setPrev(x))} onContextMenu={e => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, t, i: x }) }} {...(f ? dnd(x.id) : {})}>
+        <div className="ic">{f ? <FolderIcon c={x.color} /> : <FileIcon n={x.nombre} />}</div>
+        <div className="nm" title={x.nombre}>{x.nombre}{x.restringida && <span className="lockic" title="Carpeta privada"><Ico n="lock" size={13} /></span>}{favs.has(t + x.id) ? ' ★' : ''}{!f && x.estado && x.estado !== 'vigente' && <span className={'est ' + x.estado}>{ESTADOS[x.estado]}</span>}{!f && (x.etiquetas || []).slice(0, 2).map(g => <span key={g} className="tg">#{g}</span>)}{!f && x.vence_at && (() => { const [c, tx] = semaforo(x.vence_at); return c !== 'verde' ? <span className={'sem ' + c}>Vence: {tx}</span> : null })()}</div>
+        <div className="meta">{f ? 'Carpeta' : x.categoria || '—'}</div><div className="meta">{f ? '' : fmt(x.tamano)}</div><div className="meta">{f ? '' : x.uploaded_by_nombre}</div><div className="meta">{fecha(x.created_at)}</div>
+        <button className="dots" aria-label="Más opciones" onClick={e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left - 140, y: r.bottom, t, i: x }) }}>⋮</button>
+      </div>
+    )
+  }
+
+  return (
+    <div className="drive">
+      <aside className="side">
+        <div style={{ position: 'relative' }}>
+          <button className="nuevo" onClick={e => { e.stopPropagation(); setNuevo(!nuevo) }}><span>＋</span> Nuevo</button>
+          {nuevo && <div className="pop" onClick={e => e.stopPropagation()}>
+            <button onClick={() => { setNuevo(false); crearProyecto() }}>Nuevo proyecto (estructura estándar)</button>
+            <button onClick={() => { setNuevo(false); crearCarpeta() }}>Nueva carpeta</button>
+            <button onClick={() => { setNuevo(false); inp.current.click() }}>Subir archivos</button>
+            <button onClick={() => { setNuevo(false); dirInp.current.click() }}>Subir carpeta completa</button></div>}
+          <input ref={inp} type="file" multiple hidden onChange={e => { preparar([...e.target.files]); e.target.value = '' }} />
+          <input ref={nvInp} type="file" hidden onChange={e => { nuevaVersion(e.target.files[0]); e.target.value = '' }} />
+          <input ref={dirInp} type="file" webkitdirectory="" directory="" multiple hidden onChange={e => { subirCarpeta(e.target.files); e.target.value = '' }} />
+        </div>
+        <button className={'nav' + (!cur && !q && !rec ? ' on' : '')} onClick={() => ir(null)} {...dnd(null)}>Unidad de Ecogis</button>
+        <button className={'nav' + (rec && !q ? ' on' : '')} onClick={() => setRec(true)}>Recientes</button>
+        <button className="nav" onClick={() => irVista('fav')}>Destacados</button>
+        <div className="sub">Dependencias</div>
+        {folders.filter(f => !f.parent_id).map(f => <button key={f.id} className={'nav small' + (ruta[0]?.id === f.id ? ' on' : '')} onClick={() => ir(f.id)} {...dnd(f.id)}><i style={{ background: f.color || '#374845' }} />{f.nombre}</button>)}
+        {perfil.rol === 'admin' && <button className="nav small" onClick={exportarMaestro}>Listado maestro (Excel)</button>}
+        <div className="uso"><div className="barra"><i style={{ width: Math.min(100, (uso / 1073741824) * 100) + '%' }} /></div><small>{uso ? fmt(uso) : '0 KB'} usados de 1 GB</small></div>
+      </aside>
+      <main className={'panel' + (over ? ' over' : '')} {...dz}>
+        <div className="bar">
+          <div className="navb">
+            <button disabled={idx < 1} onClick={() => window.history.back()} title="Atrás">←</button>
+            <button disabled={idx >= mx.current} onClick={() => window.history.forward()} title="Adelante">→</button>
+            <button disabled={!cur} onClick={() => ir(actual?.parent_id ?? null)} title="Subir un nivel">↑</button>
+          </div>
+          <div className="crumbs">
+            {rec && !q ? <b>Archivos recientes</b> : q ? <b>Resultados para “{q}”</b> : <><button onClick={() => ir(null)} {...dnd(null)}>Unidad de Ecogis</button>
+              {ruta.map(f => <span key={f.id}> › <button onClick={() => ir(f.id)} {...dnd(f.id)}>{f.nombre}</button></span>)}</>}
+          </div>
+          <select className="ftipo" value={ft} onChange={e => setFt(e.target.value)}><option value="">Todos los tipos</option>{TIPOS.map(t => <option key={t}>{t}</option>)}</select>
+          <div className="seg"><button className={vista === 'list' ? 'on' : ''} onClick={() => setVista('list')} title="Lista">☰</button><button className={vista === 'grid' ? 'on' : ''} onClick={() => setVista('grid')} title="Cuadrícula">▦</button></div>
+        </div>
+        {busy && <p className="msg ok">{prog ? `Subiendo ${prog.nombre}… ${prog.pct}%` : 'Subiendo archivos…'}</p>}{msg && <p className="msg">{msg}</p>}
+        {vista === 'list' && subs.length + lista.length > 0 && <div className="it head"><div /><div>Nombre</div><div>Tipo</div><div>Tamaño</div><div>Subido por</div><div>Fecha</div><div /></div>}
+        <div className={vista}>{subs.map(f => item('f', f))}{lista.map(d => item('d', d))}</div>
+        {subs.length + lista.length === 0 && <div className="vacio"><b>{q ? 'Sin resultados' : 'Aquí no hay nada todavía'}</b><p>{q ? 'Prueba con otro nombre.' : 'Arrastra archivos o usa el botón Nuevo.'}</p></div>}
+        {over && <div className="drop">Suelta los archivos para subirlos</div>}
+      </main>
+      {menu && <div className="ctx" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 260) }} onClick={e => e.stopPropagation()}>
+        <button onClick={() => { menu.t === 'f' ? ir(menu.i.id) : setPrev(menu.i); setMenu(null) }}>Abrir</button>
+        <button onClick={() => { setShare(menu); setMenu(null) }}>Compartir</button>
+        <button onClick={() => { alternarFav(menu.t, menu.i); setMenu(null) }}>{favs.has(menu.t + menu.i.id) ? 'Quitar de destacados' : 'Destacar'}</button>
+        {menu.t === 'f' && perfil.rol === 'admin' && <button onClick={() => { setPerm(menu.i); setMenu(null) }}>Permisos y privacidad</button>}
+        {menu.t === 'd' && <button onClick={() => { descargar(menu.i); setMenu(null) }}>Descargar</button>}
+        {menu.t === 'd' && <button onClick={() => { setFicha(menu.i); setMenu(null) }}>Propiedades y versiones</button>}
+        {menu.t === 'd' && <button onClick={() => { nvDoc.current = menu.i; nvInp.current.click(); setMenu(null) }}>Subir nueva versión</button>}
+        {menu.t === 'f' && <button onClick={() => { bajarZip(menu.i); setMenu(null) }}>Descargar como ZIP</button>}
+        <button onClick={() => { renombrar(menu.t, menu.i); setMenu(null) }}>Cambiar nombre</button>
+        {menu.t === 'f' && <div className="sw">{COLORES.map(c => <button key={c} aria-label={'Color ' + c} style={{ background: c }} onClick={() => colorear(menu.i, c)} />)}</div>}
+        <button className="rojo" onClick={() => { borrar(menu.t, menu.i); setMenu(null) }}>Enviar a la papelera</button>
+      </div>}
+      {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
+      {share && <Compartir t={share.t} i={share.i} perfil={perfil} onClose={() => setShare(null)} />}
+      {perm && <Permisos f={perm} onClose={() => setPerm(null)} onChange={cargar} />}
+      {ficha && <Ficha d={ficha} onClose={() => setFicha(null)} onChange={cargar} />}
+      {pend && <div className="modal" onClick={() => setPend(null)}><div className="dlg" onClick={e => e.stopPropagation()}>
+        <h3>Subir {pend.length} archivo{pend.length > 1 ? 's' : ''}</h3><p className="muted">El formato se reconoce solo. Cambia el tipo de documento si hace falta.</p>
+        <div className="plist">{pend.map((p, k) => <div key={k} className="prow"><FileIcon n={p.file.name} /><div className="nm">{p.file.name}<small>{ext(p.file.name).toUpperCase() || 'Archivo'} · {fmt(p.file.size)}</small></div>
+          <select value={p.tipo} onChange={e => setPend(pend.map((x, j) => (j === k ? { ...x, tipo: e.target.value } : x)))}>{TIPOS.map(t => <option key={t}>{t}</option>)}</select></div>)}</div>
+        <div className="dact"><button className="btn ghost" onClick={() => setPend(null)}>Cancelar</button><button className="btn" onClick={() => subir(pend)}>Subir</button></div>
+      </div></div>}
+    </div>
+  )
+}
+
+function AccesoUsuario({ u, onClose, onChange }) {
+  const [gs, setGs] = useState([]), [mi, setMi] = useState([]), [fo, setFo] = useState([]), [ac, setAc] = useState([]), [fg, setFg] = useState([])
+  const cargar = useCallback(async () => {
+    const { data: g } = await supabase.from('grupos').select('*').order('nombre'); setGs(g || [])
+    const { data: m } = await supabase.from('grupo_miembros').select('grupo_id').eq('user_id', u.id); setMi((m || []).map(x => x.grupo_id))
+    const { data: f } = await supabase.from('folders').select('id,nombre,restringida').is('parent_id', null).is('deleted_at', null).order('nombre'); setFo(f || [])
+    const { data: a } = await supabase.from('folder_access').select('folder_id').eq('user_id', u.id); setAc((a || []).map(x => x.folder_id))
+    const { data: x } = await supabase.from('folder_access_grupos').select('*'); setFg(x || [])
+  }, [u.id])
+  useEffect(() => { cargar() }, [cargar])
+  const area = async (g, on) => { if (on) await supabase.from('grupo_miembros').insert({ grupo_id: g.id, user_id: u.id }); else await supabase.from('grupo_miembros').delete().eq('grupo_id', g.id).eq('user_id', u.id); registrar(on ? 'Asignó área' : 'Quitó área', `${u.nombre || u.email}: ${g.nombre}`); cargar(); onChange() }
+  const directo = async (f, on) => { if (on) await supabase.from('folder_access').insert({ folder_id: f.id, user_id: u.id }); else await supabase.from('folder_access').delete().eq('folder_id', f.id).eq('user_id', u.id); registrar(on ? 'Dio acceso a carpeta' : 'Quitó acceso a carpeta', `${u.nombre || u.email}: ${f.nombre}`); cargar() }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" onClick={e => e.stopPropagation()}>
+      <h3>{u.nombre || u.email}</h3><p className="muted">Define a qué áreas pertenece y a qué carpetas principales puede entrar.{u.rol === 'admin' ? ' Es administrador: ve todo.' : ''}</p>
+      <h4 className="gt">Áreas (dependencias)</h4>{!gs.length && <p className="muted">Aún no hay áreas. Créalas abajo, en “Áreas de trabajo”.</p>}
+      {gs.map(g => <label key={g.id} className="chk"><input type="checkbox" checked={mi.includes(g.id)} onChange={e => area(g, e.target.checked)} /> {g.nombre}</label>)}
+      <h4 className="gt">Carpetas principales</h4>
+      <table><tbody>{fo.map(f => { const via = fg.filter(x => x.folder_id === f.id && mi.includes(x.grupo_id)).map(x => gs.find(g => g.id === x.grupo_id)?.nombre).filter(Boolean)
+        return <tr key={f.id}><td>{f.nombre}</td><td>{!f.restringida ? <span className="sem verde">Libre para todos</span> : via.length ? <span className="sem verde">Por área: {via.join(', ')}</span>
+          : <label className="chk" style={{ margin: 0 }}><input type="checkbox" checked={ac.includes(f.id)} onChange={e => directo(f, e.target.checked)} /> Acceso directo</label>}</td></tr> })}</tbody></table>
+      <p className="muted">Para hacer privada una carpeta: Archivos → clic derecho → Permisos y privacidad.</p>
+      <div className="dact"><button className="btn" onClick={onClose}>Listo</button></div>
+    </div></div>
+  )
+}
+
+function Usuarios({ perfil }) {
+  const [users, setUsers] = useState([]), [ms, setMs] = useState([]), [gs, setGs] = useState([]), [sel, setSel] = useState(null)
+  const cargar = useCallback(async () => {
+    const { data } = await supabase.from('profiles').select('*').order('created_at'); setUsers(data || [])
+    const { data: m } = await supabase.from('grupo_miembros').select('*'); setMs(m || [])
+    const { data: g } = await supabase.from('grupos').select('*').order('nombre'); setGs(g || [])
+  }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const cambiar = async (id, c) => { await supabase.from('profiles').update(c).eq('id', id); cargar() }
+  return (
+    <div className="panel solo"><div className="head"><div><h2>Usuarios y áreas</h2><p className="muted">Quienes se registran quedan inactivos hasta que los actives. El acceso a carpetas se da por área o directamente.</p></div></div>
+      <div className="tabla-w"><table><thead><tr><th>Persona</th><th>Rol</th><th>Áreas</th><th>Acceso</th><th /></tr></thead>
+        <tbody>{users.map(u => <tr key={u.id}>
+          <td><div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar u={u} size={34} /><div>{u.nombre || '—'}<small>{u.email}</small></div></div></td>
+          <td><select disabled={u.id === perfil.id} value={u.rol} onChange={e => cambiar(u.id, { rol: e.target.value })}><option value="miembro">Miembro</option><option value="admin">Administrador</option></select></td>
+          <td>{u.rol === 'admin' ? <span className="muted">Todas</span> : ms.filter(m => m.user_id === u.id).map(m => gs.find(g => g.id === m.grupo_id)?.nombre).filter(Boolean).join(', ') || <span className="muted">Sin área</span>}</td>
+          <td><button className={'chip ' + (u.activo ? 'si' : 'no')} disabled={u.id === perfil.id} onClick={() => cambiar(u.id, { activo: !u.activo })}>{u.activo ? 'Activo' : 'Inactivo · activar'}</button></td>
+          <td><button className="btn ghost" onClick={() => setSel(u)}>Áreas y carpetas</button></td></tr>)}</tbody></table></div>
+      <Grupos />{sel && <AccesoUsuario u={sel} onClose={() => setSel(null)} onChange={cargar} />}
+    </div>
+  )
+}
+
+function MiCuenta({ perfil, onPerfil, onSeg }) {
+  const [n, setN] = useState(null), [msg, setMsg] = useState(''), foto = useRef()
+  useEffect(() => { supabase.from('documents').select('id', { count: 'exact', head: true }).eq('uploaded_by', perfil.id).then(({ count }) => setN(count)) }, [perfil.id])
+  const cambiarFoto = async file => {
+    if (!file) return; setMsg('Subiendo foto…')
+    try {
+      const blob = await recortarCuadrado(file), path = `${perfil.id}/${Date.now()}.jpg`
+      const up = await supabase.storage.from('avatares').upload(path, blob, { contentType: 'image/jpeg' }); if (up.error) throw up.error
+      const { error } = await supabase.rpc('actualizar_mi_perfil', { p_nombre: perfil.nombre, p_avatar: path }); if (error) throw error
+      if (perfil.avatar) supabase.storage.from('avatares').remove([perfil.avatar])
+      onPerfil({ avatar: path }); setMsg('')
+    } catch (e) { setMsg('No se pudo cambiar la foto: ' + (e.message || e)) }
+  }
+  const cambiarNombre = async () => { const v = await dlg.pedir({ titulo: 'Editar nombre', etiqueta: 'Tu nombre', valorInicial: perfil.nombre || '', requerido: true, confirmarTexto: 'Guardar', icono: 'users' }); if (!v?.trim()) return; const { error } = await supabase.rpc('actualizar_mi_perfil', { p_nombre: v.trim(), p_avatar: null }); if (!error) onPerfil({ nombre: v.trim() }) }
+  return (
+    <div className="acct" onClick={e => e.stopPropagation()}>
+      <div className="acct-top"><Avatar u={perfil} size={52} /><div><b>{perfil.nombre || 'Sin nombre'}</b><span>{perfil.email}</span></div></div>
+      <div className="kv"><span>Rol</span><b>{perfil.rol === 'admin' ? 'Administrador' : 'Miembro'}</b></div>
+      <div className="kv"><span>Archivos subidos</span><b>{n ?? '…'}</b></div><div className="kv"><span>Miembro desde</span><b>{fecha(perfil.created_at)}</b></div>
+      <input ref={foto} type="file" accept="image/*" hidden onChange={e => { cambiarFoto(e.target.files[0]); e.target.value = '' }} />
+      <button className="mi" onClick={() => foto.current.click()}>Cambiar foto</button><button className="mi" onClick={cambiarNombre}>Editar nombre</button>
+      <button className="mi" onClick={onSeg}>Verificación en dos pasos</button><button className="mi rojo" onClick={() => supabase.auth.signOut()}>Cerrar sesión</button>
+      {msg && <p className="msg">{msg}</p>}
+    </div>
+  )
+}
+
+function Accesos({ perfil }) {
+  const [l, setL] = useState([])
+  const cargar = useCallback(async () => { const { data } = await supabase.from('links').select('*').order('orden'); setL(data || []) }, [])
+  useEffect(() => { cargar() }, [cargar])
+  const admin = perfil.rol === 'admin'
+  const agregar = async () => {
+    const fm = await dlg.form({ titulo: 'Agregar acceso rápido', icono: 'link', confirmarTexto: 'Agregar', campos: [{ k: 'nombre', etiqueta: 'Nombre del acceso', placeholder: 'ej. Página de la empresa', requerido: true }, { k: 'url', etiqueta: 'Dirección web', placeholder: 'https://…', requerido: true }, { k: 'grupo', etiqueta: 'Grupo', placeholder: 'ej. Empresa, Contratación, Impuestos DIAN', valorInicial: 'Empresa' }] }); if (!fm) return
+    const nombre = fm.nombre; let url = fm.url
+    if (!/^https?:\/\//i.test(url.trim())) url = 'https://' + url.trim()
+    const grupo = (fm.grupo || '').trim() || 'Otros'
+    await supabase.from('links').insert({ nombre: nombre.trim(), url: url.trim(), grupo: grupo.trim(), orden: 100 + l.length }); cargar()
+  }
+  const quitar = async x => { if (await dlg.confirmar({ titulo: 'Quitar acceso', mensaje: `¿Quitar "${x.nombre}"?`, confirmarTexto: 'Quitar', peligro: true, icono: 'link' })) { await supabase.from('links').delete().eq('id', x.id); cargar() } }
+  const grupos = [...new Set(l.map(x => x.grupo))]
+  const pal = ['#2a2aff', '#00a6cc', '#374845', '#8e24aa', '#e37400', '#2e7d32', '#c2185b']
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Accesos rápidos</h2><p className="muted">Las páginas y trámites que usa Ecogis Geomatic, en un solo lugar.</p></div>
+        {admin && <button className="btn" onClick={agregar}>+ Agregar acceso</button>}</div>
+      {grupos.map((g, k) => <div key={g}><h3 className="gt">{g}</h3>
+        <div className="links">{l.filter(x => x.grupo === g).map(x =>
+          <a key={x.id} className="lk" href={x.url} target="_blank" rel="noopener noreferrer">
+            <span className="lki" style={{ background: pal[k % pal.length] }}>{x.nombre[0]}</span>
+            <span><b>{x.nombre}</b><small>{x.descripcion}</small></span>
+            {admin && <button className="x" title="Quitar" onClick={e => { e.preventDefault(); quitar(x) }}>×</button>}
+          </a>)}</div></div>)}
+    </div>
+  )
+}
+
+function Principal() {
+  const [sesion, setSesion] = useState(undefined), [perfil, setPerfil] = useState(null), [vista, setVista] = useState('inicio'), [q, setQ] = useState(''), [cuenta, setCuenta] = useState(false), [recuperar, setRecuperar] = useState(false), [mas, setMas] = useState(false), [inicio, setInicio] = useState(null), [pend, setPend] = useState(0), [pendF, setPendF] = useState(0), [offline, setOffline] = useState(!navigator.onLine), [pendCampo, setPendCampo] = useState(0), [navAb, setNavAb] = useState(false), [esTH, setEsTH] = useState(false), [mfa, setMfa] = useState('ok'), [seg, setSeg] = useState(false), [tieneMfa, setTieneMfa] = useState(true)
+  useEffect(() => {
+    const cache = () => { const c = leerJSON(PERFIL_KEY); return c ? { user: { id: c.id }, offline: true } : null }
+    supabase.auth.getSession().then(({ data }) => setSesion(data.session || (!navigator.onLine ? cache() : null))).catch(() => setSesion(cache()))
+    const on = () => { setOffline(false); supabase.auth.getSession().then(({ data }) => data.session && setSesion(data.session)) }, off = () => setOffline(true)
+    window.addEventListener('online', on); window.addEventListener('offline', off)
+    const { data: s } = supabase.auth.onAuthStateChange((ev, ses) => { if (ev === 'PASSWORD_RECOVERY') setRecuperar(true); if (!ses && !navigator.onLine && leerJSON(PERFIL_KEY)) return; setSesion(ses) }); return () => { s.subscription.unsubscribe(); window.removeEventListener('online', on); window.removeEventListener('offline', off) }
+  }, [])
+  useEffect(() => {
+    if (!sesion) return setPerfil(null)
+    supabase.from('profiles').select('*').eq('id', sesion.user.id).single().then(({ data }) => { if (data) { setPerfil(data); try { localStorage.setItem(PERFIL_KEY, JSON.stringify(data)) } catch { /* sin espacio */ } } else { const c = leerJSON(PERFIL_KEY); if (c && c.id === sesion.user.id) setPerfil(c) } })
+  }, [sesion])
+  useEffect(() => { const c = () => { setCuenta(false); setMas(false) }; window.addEventListener('click', c); return () => window.removeEventListener('click', c) }, [])
+  useEffect(() => { ACTOR = perfil }, [perfil])
+  const abrir = id => { setInicio({ id }); setVista('docs') }
+  useEffect(() => {
+    if (!perfil) return
+    const contar = async () => setPendCampo((await idbTodos()).length), h = () => contar(), on = () => sincronizarReportes()
+    contar(); refrescarCat(); sincronizarReportes()
+    const t = setInterval(() => { sincronizarReportes(); contar() }, 45000)
+    window.addEventListener('geoteca-reportes', h); window.addEventListener('online', on)
+    return () => { clearInterval(t); window.removeEventListener('geoteca-reportes', h); window.removeEventListener('online', on) }
+  }, [perfil])
+  useEffect(() => { if (offline) setVista('campo') }, [offline])
+  useEffect(() => { if (perfil?.activo) supabase.rpc('puede_ver_hv').then(({ data }) => setEsTH(data === true)) }, [perfil])
+  useEffect(() => {
+    if (!sesion || sesion.offline) return
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => { if (data?.nextLevel === 'aal2' && data.currentLevel !== 'aal2') setMfa('pedir'); else { setMfa('ok'); setTieneMfa(data?.nextLevel === 'aal2' || data?.currentLevel === 'aal2') } })
+  }, [sesion])
+  useEffect(() => { if (!perfil?.activo) return; const c = t => supabase.from(t).select('id', { count: 'exact', head: true }).eq('user_id', perfil.id).eq('estado', 'pendiente'); Promise.all([c('aprobaciones'), c('firmas_firmantes')]).then(([x, y]) => { setPend((x.count || 0) + (y.count || 0)); setPendF(y.count || 0) }) }, [perfil, vista])
+  if (sesion === undefined) return <Cargando pantalla texto="Verificando sesión…" />
+  if (recuperar) return <NuevaClave onListo={() => setRecuperar(false)} />
+  if (mfa === 'pedir') return <MfaCodigo onListo={() => { setMfa('ok'); setSesion(x => ({ ...x })) }} />
+  if (!sesion) return <Auth />
+  if (!perfil) return <Cargando pantalla texto="Cargando tu espacio de trabajo…" />
+  if (!perfil.activo) return <div className="auth"><div className="auth-box"><Logo /><h2>Cuenta pendiente de activación</h2><p className="muted">Un administrador de Ecogis debe activar tu acceso.</p><button className="btn" onClick={() => supabase.auth.signOut()}>Salir</button></div></div>
+  const esAdmin = perfil.rol === 'admin', badge = k => (k === 'apr' ? pend - pendF : k === 'firmas' ? pendF : k === 'campo' ? pendCampo : 0)
+  return (
+    <div className="shell">
+      <aside className={'sidenav' + (navAb ? ' abierto' : '')}>
+        <div className="sn-logo"><Logo h={34} sub={false} /></div>
+        <nav>{NAV.filter(g => !g.admin || esAdmin).map((g, i) => <div key={i}>{g.t && <div className="sn-t">{g.t}</div>}
+          {g.items.filter(it => !it[3] || (it[3] === 'th' ? esAdmin || esTH : esAdmin)).map(([k, t, ic]) => <button key={k} className={'sn-i' + (vista === k ? ' on' : '')} onClick={() => { setVista(k); setNavAb(false) }}><Ico n={ic} /><span>{t}</span>{badge(k) > 0 && <b className="sn-b">{badge(k)}</b>}</button>)}</div>)}</nav>
+        <div className="sn-pie">Ecogis Geomatic S.A.S.</div>
+      </aside>
+      {navAb && <div className="sn-vel" onClick={() => setNavAb(false)} />}
+      <div className="mainc">
+        <header className="topbar">
+          <button className="ib" onClick={() => setNavAb(true)} aria-label="Abrir menú"><Ico n="menu" /></button>
+          <div className="buscar"><Ico n="search" size={16} /><input placeholder="Buscar archivos y carpetas" value={q} onChange={e => { setQ(e.target.value); setVista('docs') }} /></div>
+          <div className="tb-der">{offline && <span className="chipoff">Sin conexión</span>}
+            <div className="avw"><button className="av" title="Mi cuenta" onClick={e => { e.stopPropagation(); setCuenta(!cuenta) }}><Avatar u={perfil} size={34} /></button>
+              {cuenta && <MiCuenta perfil={perfil} onPerfil={c => { const n = { ...perfil, ...c }; setPerfil(n); try { localStorage.setItem(PERFIL_KEY, JSON.stringify(n)) } catch { /* sin espacio */ } }} onSeg={() => { setCuenta(false); setSeg(true) }} />}</div></div>
+        </header>
+        {offline && <div className="banner">Sin conexión: tus reportes de campo se guardan en el celular y se envían solos cuando vuelva el internet.</div>}
+        {esAdmin && !tieneMfa && !offline && <div className="banner">Recomendado para administradores: activa la verificación en dos pasos. <button className="lnk-b" onClick={() => setSeg(true)}>Activar ahora</button></div>}
+        <main className={'content' + (vista === 'docs' && !offline ? ' full' : '')}>
+          {vista === 'campo' ? <Campo perfil={perfil} /> : offline ? <SinConexion onCampo={() => setVista('campo')} />
+            : vista === 'docs' ? <Drive perfil={perfil} q={q} inicio={inicio} irVista={setVista} />
+            : vista === 'proy' ? <Proyectos perfil={perfil} onAbrir={abrir} /> : vista === 'equipos' ? <Equipos perfil={perfil} /> : vista === 'tareas' ? <Tareas perfil={perfil} />
+            : vista === 'opor' ? <Oportunidades perfil={perfil} /> : vista === 'hab' ? <Habilitantes perfil={perfil} /> : vista === 'firmas' ? <Firmas perfil={perfil} /> : vista === 'pqrs' ? <Pqrs perfil={perfil} />
+            : vista === 'ind' ? <Indicadores perfil={perfil} /> : vista === 'fav' ? <Destacados onAbrir={abrir} /> : vista === 'links' ? <Accesos perfil={perfil} />
+            : vista === 'apr' ? <MisAprobaciones perfil={perfil} /> : vista === 'trash' ? <Papelera perfil={perfil} /> : vista === 'log' ? <Actividad />
+            : vista === 'hv' ? <BancoHV perfil={perfil} onAbrir={abrir} /> : vista === 'cal' ? <Calendario perfil={perfil} /> : vista === 'resp' ? <Respaldo /> : vista === 'users' ? <Usuarios perfil={perfil} /> : <Inicio perfil={perfil} ir={setVista} pend={pend} pendF={pendF} pendCampo={pendCampo} esTH={esTH || esAdmin} />}
+        </main>
+      </div>
+      {seg && <MfaActivar onClose={() => { setSeg(false); supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => setTieneMfa(!!data && (data.nextLevel === 'aal2' || data.currentLevel === 'aal2'))) }} />}
+    </div>
+  )
+}
+
+export default function App() {
+  const q = new URLSearchParams(window.location.search)
+  const pagina = q.get('s') ? <Compartido token={q.get('s')} />
+    : q.get('encuesta') ? <EncuestaPublica token={q.get('encuesta')} />
+    : q.get('firma') ? <FirmaPublica token={q.get('firma')} />
+    : q.has('pqrs') ? <PqrsPublica />
+    : q.has('empleo') ? <EmpleoPublico />
+    : <Principal />
+  return <><EstilosEco /><DialogoHost />{pagina}</>
+}
