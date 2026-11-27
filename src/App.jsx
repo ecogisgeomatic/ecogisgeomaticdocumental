@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import logo from './logo.svg'
 
-const APP = 'Gerencia Ecogis Geomatic'
+const APP = 'Portal corporativo'
 let ACTOR = null
 const registrar = (accion, detalle) => { const tm = TOAST_ACCION[accion]; if (tm) toast.ok(tm, detalle ? String(detalle).slice(0, 70) : ''); if (ACTOR) supabase.from('activity').insert({ user_id: ACTOR.id, user_nombre: ACTOR.nombre || ACTOR.email, accion, detalle }).then(() => {}) }
 const SUB_PROYECTO = ['01_Contrato-y-Propuesta', '02_Planeacion', '03_Captura-de-Campo', '04_Procesamiento-y-Analisis', '05_Control-de-Calidad', '06_Entregables', '07_Cierre-y-Evaluacion']
