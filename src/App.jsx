@@ -4,8 +4,66 @@ import logo from './logo.svg'
 
 const APP = 'Gerencia Ecogis Geomatic'
 let ACTOR = null
-const registrar = (accion, detalle) => { if (ACTOR) supabase.from('activity').insert({ user_id: ACTOR.id, user_nombre: ACTOR.nombre || ACTOR.email, accion, detalle }).then(() => {}) }
+const registrar = (accion, detalle) => { const tm = TOAST_ACCION[accion]; if (tm) toast.ok(tm, detalle ? String(detalle).slice(0, 70) : ''); if (ACTOR) supabase.from('activity').insert({ user_id: ACTOR.id, user_nombre: ACTOR.nombre || ACTOR.email, accion, detalle }).then(() => {}) }
 const SUB_PROYECTO = ['01_Contrato-y-Propuesta', '02_Planeacion', '03_Captura-de-Campo', '04_Procesamiento-y-Analisis', '05_Control-de-Calidad', '06_Entregables', '07_Cierre-y-Evaluacion']
+
+const NAVH = { max: 0, ultimo: null }
+const TOAST_ACCION = { 'Subió': 'Archivo subido', 'Subió nueva versión': 'Nueva versión subida', 'Subió carpeta': 'Carpeta subida', 'Solicitó revisión/aprobación': 'Solicitud enviada', 'Solicitó firmas': 'Solicitud de firma enviada', 'Restauró': 'Elemento restaurado', 'Reservó equipo': 'Reserva registrada', 'Registró evento': 'Evento registrado', 'Registró en hoja de vida': 'Registro guardado', 'Gestionó PQRS': 'PQRS actualizada', 'Generó acta de entrega': 'Acta de entrega generada', 'Generó PDF firmado': 'PDF firmado generado', 'Firmó electrónicamente': 'Documento firmado', 'Exportó listado maestro': 'Listado maestro exportado', 'Exportó el banco de hojas de vida': 'Excel generado', 'Envió reporte de campo': 'Reporte de campo enviado', 'Envió a la papelera': 'Enviado a la papelera', 'Eliminó definitivamente': 'Eliminado definitivamente', 'Eliminó candidato': 'Candidato eliminado', 'Descargó respaldo': 'Respaldo descargado', 'Descargó carpeta en ZIP': 'ZIP descargado', 'Activó la verificación en dos pasos': 'Verificación en dos pasos activada', 'Desactivó la verificación en dos pasos': 'Verificación en dos pasos desactivada', 'Creó proyecto': 'Proyecto creado', 'Creó proyecto desde oportunidad': 'Proyecto creado', 'Creó enlace para compartir': 'Enlace creado', 'Creó encuesta': 'Encuesta creada', 'Canceló solicitud de firma': 'Solicitud cancelada', 'Cambió tarea': 'Tarea actualizada', 'Agregó hoja de vida': 'Hoja de vida guardada', 'Actualizó proyecto': 'Proyecto actualizado', 'Actualizó propiedades': 'Propiedades actualizadas', 'Actualizó habilitante': 'Habilitante actualizado', 'Actualizó candidato': 'Candidato actualizado', 'Aprobó': 'Documento aprobado', 'Rechazó': 'Documento rechazado' }
+
+let emitirToast = null
+const toast = { ok: (t, d) => emitirToast?.({ tipo: 'ok', t, d }), error: (t, d) => emitirToast?.({ tipo: 'error', t, d }), info: (t, d) => emitirToast?.({ tipo: 'info', t, d }) }
+function ToastHost() {
+  const [l, setL] = useState([])
+  useEffect(() => {
+    emitirToast = x => {
+      const id = uuid()
+      setL(a => (a.some(y => y.t === x.t && y.d === x.d) ? a : [...a.slice(-3), { ...x, id }]))
+      setTimeout(() => setL(a => a.filter(y => y.id !== id)), x.tipo === 'error' ? 6500 : 3400)
+    }
+    return () => { emitirToast = null }
+  }, [])
+  return (
+    <div className="toasts" aria-live="polite">
+      {l.map(x => (
+        <div key={x.id} className={'toast ' + x.tipo} role="status">
+          <span className="toast-ic"><Ico n={x.tipo === 'error' ? 'alert' : x.tipo === 'info' ? 'info' : 'check'} size={15} /></span>
+          <div><b>{x.t}</b>{x.d ? <span>{x.d}</span> : null}</div>
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setL(a => a.filter(y => y.id !== x.id))}><Ico n="x" size={14} /></button>
+        </div>
+      ))}
+    </div>
+  )
+}
+const Vacio = ({ ic = 'inbox', t, d, children }) => <div className="vacio vacio-pro"><span className="vacio-ic"><Ico n={ic} size={26} /></span><b>{t}</b>{d ? <p>{d}</p> : null}{children}</div>
+const Esq = ({ filas = 4, grid }) => grid
+  ? <div className="esq-grid" aria-hidden="true">{Array.from({ length: filas }, (_, i) => <i key={i} className="sk esq-card" />)}</div>
+  : <div aria-busy="true" aria-label="Cargando">{Array.from({ length: filas }, (_, i) => <div key={i} className="esq-fila"><i className="sk" style={{ width: 34, height: 34, borderRadius: 8, flexShrink: 0 }} /><div style={{ flex: 1 }}><i className="sk sk-linea" style={{ width: (64 - (i % 3) * 12) + '%' }} /><i className="sk sk-linea" style={{ width: (30 + (i % 2) * 16) + '%', height: 9, margin: '6px 0 0' }} /></div></div>)}</div>
+function AtajosGlobales() {
+  useEffect(() => {
+    const k = e => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      if (document.querySelector('.dlg-sm[role="dialog"]')) return
+      const ms = document.querySelectorAll('.modal'), top = ms[ms.length - 1]
+      if (top) { e.preventDefault(); top.click() }
+    }
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
+  return null
+}
+const logoPng = async pdf => {
+  try {
+    const txt = await (await fetch(logo)).text(), vb = txt.match(/viewBox\s*=\s*["']([^"']+)["']/i)
+    let asp = 3.2
+    if (vb) { const p = vb[1].trim().split(/[\s,]+/).map(Number); if (p[2] > 0 && p[3] > 0) asp = p[2] / p[3] }
+    const cw = 900, ch = Math.round(cw / asp), img = new Image()
+    img.width = cw; img.height = ch; img.src = logo
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no })
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; cv.getContext('2d').drawImage(img, 0, 0, cw, ch)
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'))
+    const png = await pdf.embedPng(await blob.arrayBuffer()); png.asp = asp; return png
+  } catch { return null }
+}
 
 const ESTILOS_ECO = `
 @keyframes ecoFade { from { opacity: 0; } to { opacity: 1; } }
@@ -34,9 +92,42 @@ button.kpi:hover { transform: translateY(-1px); }
 .dlg-marca { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #374845; opacity: .8; margin-bottom: 6px; }
 .dlg-marca.peligro { color: #b3261e; opacity: 1; }
 @media (max-width: 960px) { .login-ind { display: none; } }
-@media (prefers-reduced-motion: reduce) { .page, .panel, .modal, .dlg { animation: none; } .eco-spin { animation-duration: 1.6s; } }
+@keyframes ecoShimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+@keyframes ecoToast { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.sk { display: block; border-radius: 6px; background: linear-gradient(90deg, #eceff0 25%, #f6f8f8 37%, #eceff0 63%); background-size: 400% 100%; animation: ecoShimmer 1.3s ease infinite; }
+.sk-linea { height: 12px; margin: 10px 0; }
+.sk-n { display: inline-block; width: 42px; height: 26px; vertical-align: middle; }
+.esq-fila { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.esq-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: 4px 0; }
+.esq-card { height: 112px; border-radius: 10px; }
+.vacio-pro { animation: ecoFade .25s ease .3s both; padding: 40px 20px; }
+.vacio-ic { display: inline-flex; align-items: center; justify-content: center; width: 52px; height: 52px; border-radius: 14px; background: var(--azs); color: var(--az); margin-bottom: 12px; }
+.vacio-pro p { margin: 4px auto 14px; max-width: 420px; }
+.vacio-pro .btn { margin: 4px; }
+.toasts { position: fixed; right: 20px; bottom: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 1300; pointer-events: none; width: min(380px, calc(100vw - 32px)); }
+.toast { pointer-events: auto; display: flex; align-items: flex-start; gap: 11px; background: #fff; border: 1px solid var(--line); border-left: 4px solid #2e7d32; border-radius: 10px; padding: 11px 10px 11px 13px; box-shadow: var(--sh-md); animation: ecoToast .22s ease-out; }
+.toast.error { border-left-color: #b3261e; } .toast.info { border-left-color: var(--az); }
+.toast-ic { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: #e8f5e9; color: #2e7d32; flex-shrink: 0; }
+.toast.error .toast-ic { background: #fdecea; color: #b3261e; } .toast.info .toast-ic { background: var(--azs); color: var(--az); }
+.toast > div { flex: 1; min-width: 0; } .toast b { display: block; font-size: 13.5px; font-weight: 600; color: var(--ink); } .toast > div > span { display: block; font-size: 12.5px; color: var(--mut); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast button { background: none; border: 0; color: var(--mut); cursor: pointer; padding: 3px; border-radius: 6px; display: inline-flex; } .toast button:hover { background: #f1f4f4; }
+.nav-atras { display: inline-flex; align-items: center; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: var(--r); padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; flex-shrink: 0; }
+.nav-atras:hover { border-color: #b8c2c0; background: #f8fafa; }
+.sn-logo[role="button"] { cursor: pointer; transition: opacity .15s; } .sn-logo[role="button"]:hover { opacity: .85; }
+.sn-logo[role="button"]:focus-visible { outline: 2px solid rgba(255,255,255,.6); outline-offset: -4px; border-radius: 6px; }
+@media (max-width: 700px) { .nav-atras span { display: none; } .toasts { left: 16px; right: 16px; width: auto; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); } }
+@media print { .toasts { display: none; } }
+@media (prefers-reduced-motion: reduce) { .page, .panel, .modal, .dlg, .vacio-pro, .toast { animation: none; } .eco-spin { animation-duration: 1.6s; } .sk { animation: none; } }
 `
-const EstilosEco = () => <style>{ESTILOS_ECO}</style>
+const EstilosEco = () => {
+  useEffect(() => {
+    if (document.querySelector('link[href*="fonts.googleapis.com"]')) return
+    const add = (rel, href, extra) => { const l = document.createElement('link'); l.rel = rel; l.href = href; if (extra) l.crossOrigin = ''; document.head.appendChild(l) }
+    add('preconnect', 'https://fonts.googleapis.com'); add('preconnect', 'https://fonts.gstatic.com', true)
+    add('stylesheet', 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap')
+  }, [])
+  return <style>{ESTILOS_ECO}</style>
+}
 const Cargando = ({ texto = 'Cargando…', pantalla }) => <div className={pantalla ? 'cargando-pantalla' : 'cargando-inline'} role="status" aria-live="polite"><span className="eco-spin" /><span>{texto}</span></div>
 
 let abrirDialogo = null
@@ -227,13 +318,29 @@ const pdfBuilder = async () => {
   await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js', 'PDFLib')
   const { PDFDocument, StandardFonts, rgb } = window.PDFLib
   const pdf = await PDFDocument.create(), font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold)
-  const W = 595, H = 842, m = 50, c = rgb(0.22, 0.28, 0.27), az = rgb(0.16, 0.16, 1), st = { page: pdf.addPage([W, H]), y: H - 60 }
-  const nueva = () => { st.page = pdf.addPage([W, H]); st.y = H - 60 }
+  const W = 595, H = 842, m = 50, c = rgb(0.22, 0.28, 0.27), az = rgb(0.16, 0.16, 1), gris = rgb(0.45, 0.5, 0.49), logoImg = await logoPng(pdf)
+  const cab = pg => {
+    pg.drawRectangle({ x: 0, y: H - 8, width: W, height: 8, color: az })
+    if (logoImg) { const hh = 28; pg.drawImage(logoImg, { x: m, y: H - 54, width: hh * logoImg.asp, height: hh }) } else pg.drawText('Ecogis Geomatic S.A.S.', { x: m, y: H - 42, size: 13, font: bold, color: az })
+    const tx = 'Gerencia Ecogis Geomatic'; pg.drawText(tx, { x: W - m - font.widthOfTextAtSize(tx, 8), y: H - 38, size: 8, font, color: gris })
+    pg.drawLine({ start: { x: m, y: H - 64 }, end: { x: W - m, y: H - 64 }, thickness: 0.6, color: rgb(0.86, 0.89, 0.88) })
+  }
+  const st = { page: pdf.addPage([W, H]), y: H - 92 }; cab(st.page)
+  const nueva = () => { st.page = pdf.addPage([W, H]); cab(st.page); st.y = H - 92 }
   const limpio = x => String(x ?? '').replace(/[^\x20-\x7E\xA0-\xFF]/g, '?')
   const lineas = (txt, f, size, ancho) => { const out = []; for (const par of txt.split('\n')) { let l = ''; for (const w of par.split(' ')) { const t2 = l ? l + ' ' + w : w; if (f.widthOfTextAtSize(t2, size) > ancho && l) { out.push(l); l = w } else l = t2 } out.push(l) } return out }
   const t = (txt, o = {}) => { const f = o.bold ? bold : font, size = o.size || 10; for (const ln of lineas(limpio(txt), f, size, W - 2 * m - (o.x || 0))) { if (st.y < 60) nueva(); st.page.drawText(ln, { x: m + (o.x || 0), y: st.y, size, font: f, color: o.color || c }); st.y -= size + 4 } st.y -= o.dy ?? 2 }
   const h = txt => { st.y -= 8; t(txt, { bold: true, size: 12, color: az, dy: 4 }) }
-  return { pdf, st, t, h, nueva, m, rgb, font, c, limpio }
+  const cerrar = async () => {
+    const pgs = pdf.getPages(), n = pgs.length, hoy = new Date().toLocaleDateString('es-CO', { day: 'numeric', month: 'long', year: 'numeric' })
+    pgs.forEach((pg, i) => {
+      pg.drawLine({ start: { x: m, y: 40 }, end: { x: W - m, y: 40 }, thickness: 0.6, color: rgb(0.86, 0.89, 0.88) })
+      pg.drawText(limpio(`Ecogis Geomatic S.A.S. · Generado el ${hoy}`), { x: m, y: 27, size: 8, font, color: gris })
+      const tx = limpio(`Página ${i + 1} de ${n}`); pg.drawText(tx, { x: W - m - font.widthOfTextAtSize(tx, 8), y: 27, size: 8, font, color: gris })
+    })
+    return pdf.save()
+  }
+  return { pdf, st, t, h, nueva, m, rgb, font, c, limpio, cerrar }
 }
 const altaDoc = async ({ carpeta, prefijo, blob, nombre, tipo, categoria, uid, unombre, extra = {} }) => {
   const path = `${carpeta || 'raiz'}/${prefijo}-${nombre.replace(/[^\w.\-]/g, '_')}`
@@ -267,7 +374,7 @@ const armarPdfReporte = async (r, pr, equipos) => {
       st.y -= 22
     }
   }
-  return pdf.save()
+  return b.cerrar()
 }
 const subirReporte = async r => {
   const prog = r.progreso || (r.progreso = { fotos: {} })
@@ -321,13 +428,13 @@ const generarActa = async (p, perfil) => {
   const linea = (x, y, txt) => { st.page.drawLine({ start: { x, y }, end: { x: x + 210, y }, thickness: 0.7, color: c }); st.page.drawText(b.limpio(txt), { x, y: y - 12, size: 9, font: b.font, color: c }) }
   if (st.y < 190) b.nueva()
   const y0 = st.y - 40; linea(m, y0, 'Entrega: Ecogis Geomatic S.A.S.'); linea(m + 260, y0, 'Recibe: Cliente'); linea(m, y0 - 55, 'Nombre y cargo'); linea(m + 260, y0 - 55, 'Nombre, cargo y documento')
-  const bytes = await b.pdf.save()
+  const bytes = await b.cerrar()
   return altaDoc({ carpeta: cie?.id || p.folder_id, prefijo: uuid().slice(0, 8), blob: new Blob([bytes], { type: 'application/pdf' }), nombre: `${p.codigo}_Acta-de-Entrega_v01_${hoy.replaceAll('-', '')}.pdf`, tipo: 'application/pdf', categoria: 'Informe técnico', uid: perfil.id, unombre: perfil.nombre || perfil.email, extra: { estado: 'borrador' } })
 }
 const FileIcon = ({ n }) => <div className="fi" style={{ background: COL[ext(n)] || '#546e7a' }}>{ext(n).slice(0, 4) || 'file'}</div>
 const FolderIcon = ({ c }) => <svg width="46" height="46" viewBox="0 0 24 24" fill={c || '#374845'}><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z" /></svg>
 const Logo = ({ h = 40, sub = true }) => <div className="logo"><img src={logo} alt="Ecogis Geomatic SAS" height={h} />{sub && <span className="appn">Gerencia</span>}</div>
-const ICONOS = { home: 'M3 11l9-8 9 8M5 10v10h14V10', folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', briefcase: 'M3 8h18v11H3zM9 8V5h6v3', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', chat: 'M4 5h16v11H9l-5 4z', gps: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', okc: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6', pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.5 3-6 7-6s7 2.5 7 6M17 5a3 3 0 0 1 0 6M18 14c2.5.5 4 2.5 4 6', download: 'M12 4v11M7 11l5 5 5-5M4 20h16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', menu: 'M4 6h16M4 12h16M4 18h16', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', cv: 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6' }
+const ICONOS = { home: 'M3 11l9-8 9 8M5 10v10h14V10', folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', briefcase: 'M3 8h18v11H3zM9 8V5h6v3', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', chat: 'M4 5h16v11H9l-5 4z', gps: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', okc: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6', pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.5 3-6 7-6s7 2.5 7 6M17 5a3 3 0 0 1 0 6M18 14c2.5.5 4 2.5 4 6', download: 'M12 4v11M7 11l5 5 5-5M4 20h16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', menu: 'M4 6h16M4 12h16M4 18h16', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', cv: 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6', back: 'M15 6l-6 6 6 6', x: 'M6 6l12 12M18 6L6 18', check: 'M5 13l4 4L19 7', alert: 'M12 4l9 16H3zM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01', inbox: 'M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5' }
 const Ico = ({ n, size = 18 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONOS[n]} /></svg>
 const NAV = [
   { t: null, items: [['inicio', 'Inicio', 'home'], ['cal', 'Calendario', 'cal']] },
@@ -433,7 +540,7 @@ function Compartir({ t, i, perfil, onClose }) {
         <button className="btn" onClick={crear}>Crear enlace</button></div>
       {lista.map(s => <div key={s.id} className="lnk">
         <input readOnly value={link(s)} onFocus={e => e.target.select()} />
-        <button className="btn" onClick={async () => { await navigator.clipboard.writeText(link(s)); setOk(s.id) }}>{ok === s.id ? '¡Copiado!' : 'Copiar'}</button>
+        <button className="btn" onClick={async () => { await navigator.clipboard.writeText(link(s)); setOk(s.id); toast.ok('Enlace copiado') }}>{ok === s.id ? '¡Copiado!' : 'Copiar'}</button>
         <button className="btn ghost" onClick={async () => { await supabase.from('shares').delete().eq('id', s.id); cargar() }}>Quitar</button>
         <small>{s.expires_at ? 'Vence ' + fecha(s.expires_at) : 'Sin vencimiento'}</small></div>)}
       <div className="dact"><button className="btn ghost" onClick={onClose}>Listo</button></div>
@@ -456,7 +563,7 @@ function Compartido({ token }) {
           {subs.map(f => <div key={f.id} className="it" onClick={() => setCur(f.id)}><div className="ic"><FolderIcon c={f.color} /></div><div className="nm">{f.nombre}</div></div>)}
           {docs.map(d => <div key={d.id} className="it" onClick={() => setPrev(d)}><div className="ic"><FileIcon n={d.nombre} /></div><div className="nm">{d.nombre}</div><div className="meta">{fmt(d.tamano)}</div></div>)}
         </div>
-        {!subs.length && !docs.length && <div className="vacio">Esta carpeta está vacía</div>}
+        {!subs.length && !docs.length && <Vacio ic="folder" t="Esta carpeta está vacía" />}
       </div>
       {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
     </div>
@@ -561,7 +668,7 @@ function MfaActivar({ onClose }) {
 
 function Inicio({ perfil, ir, pend, pendF, pendCampo, esTH }) {
   const admin = perfil.rol === 'admin'
-  const [d, setD] = useState({ tareas: [], venc: [], proy: [], opor: [], pq: 0, act: [], hv: 0 })
+  const [d, setD] = useState({ tareas: [], venc: [], proy: [], opor: [], pq: 0, act: [], hv: 0 }), [listo, setListo] = useState(false)
   useEffect(() => {
     (async () => {
       const f30 = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10), q = (t, fn) => fn(supabase.from(t)).then(r => r.data || [])
@@ -580,20 +687,20 @@ function Inicio({ perfil, ir, pend, pendF, pendCampo, esTH }) {
       eq.forEach(e => [['proxima_calibracion', 'Calibración'], ['proximo_mantenimiento', 'Mantenimiento'], ['vence_seguro', 'Seguro o licencia']].forEach(([k, t]) => { if (e[k] && e[k] <= f30) venc.push({ f: e[k], t: `${t}: ${e.codigo ? e.codigo + ' · ' : ''}${e.nombre}` }) }))
       hb.forEach(h => { if (h.fecha_vence <= f30) venc.push({ f: h.fecha_vence, t: `Habilitante: ${h.nombre}` }) })
       dc.forEach(x => { if (x.vence_at && x.vence_at <= f30) venc.push({ f: x.vence_at, t: `Documento: ${x.nombre}` }); if (x.proxima_revision && x.proxima_revision <= f30) venc.push({ f: x.proxima_revision, t: `Revisión: ${x.nombre}` }) })
-      venc.sort((a, b) => a.f.localeCompare(b.f)); setD({ tareas, venc, proy, opor, pq: pq.length, act, hv: hv.length })
+      venc.sort((a, b) => a.f.localeCompare(b.f)); setD({ tareas, venc, proy, opor, pq: pq.length, act, hv: hv.length }); setListo(true)
     })()
   }, [perfil.id, admin, esTH])
   const h = new Date().getHours(), saludo = h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches', atras = d.tareas.filter(t => t.fecha_fin && t.fecha_fin < hoyStr()).length
-  const K = ({ k, ic, n, t, sub }) => <button className="kpi" onClick={() => ir(k)}><div className="kpi-top"><b>{n}</b><span className="kpi-ic"><Ico n={ic} size={18} /></span></div><span>{t}</span>{sub && <small>{sub}</small>}</button>
+  const K = ({ k, ic, n, t, sub }) => <button className="kpi" onClick={() => ir(k)}><div className="kpi-top"><b>{listo ? n : <i className="sk sk-n" />}</b><span className="kpi-ic"><Ico n={ic} size={18} /></span></div><span>{t}</span>{sub && <small>{sub}</small>}</button>
   return (
     <div className="page">
       <div className="head"><div><h2>{saludo}, {(perfil.nombre || '').split(' ')[0] || 'bienvenido'}</h2><p className="muted">{new Date().toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p></div></div>
       <div className="kpis"><K k="tareas" ic="list" n={d.tareas.length} t="Tareas abiertas" sub={atras ? `${atras} atrasada(s)` : 'Al día'} /><K k="apr" ic="okc" n={pend - pendF} t="Aprobaciones pendientes" /><K k="firmas" ic="pen" n={pendF} t="Firmas pendientes" /><K k="campo" ic="pin" n={pendCampo} t="Reportes sin enviar" />{admin && <K k="pqrs" ic="chat" n={d.pq} t="PQRS por responder" />}{esTH && <K k="hv" ic="cv" n={d.hv} t="Hojas de vida nuevas" />}</div>
       <div className="cols2">
-        <section className="card"><h3>Vencimientos en los próximos 30 días</h3>{!d.venc.length ? <p className="muted">No hay nada por vencer.</p> : d.venc.slice(0, 10).map((v, i) => { const [c, tx] = semaforo(v.f); return <div key={i} className="fila"><span>{v.t}</span><span className={'sem ' + c}>{tx}</span></div> })}</section>
-        <section className="card"><h3>Proyectos en ejecución ({d.proy.length})</h3>{!d.proy.length ? <p className="muted">No hay proyectos en ejecución.</p> : d.proy.slice(0, 6).map(p => <div key={p.id} className="fila"><span><b>{p.codigo}</b> · {p.nombre}<small>{p.cliente}</small></span><span className="muted">{p.fecha_fin_prevista ? fecha(p.fecha_fin_prevista) : ''}</span></div>)}<button className="btn ghost" style={{ marginTop: 10 }} onClick={() => ir('proy')}>Ver proyectos</button></section>
-        <section className="card"><h3>Oportunidades abiertas ({d.opor.length})</h3>{!d.opor.length ? <p className="muted">No hay oportunidades abiertas.</p> : d.opor.slice(0, 6).map(o => { const [c, tx] = semaforo(o.fecha_cierre); return <div key={o.id} className="fila"><span>{o.entidad || 'Sin entidad'}<small>{(o.objeto || '').slice(0, 70)}</small></span>{o.fecha_cierre && <span className={'sem ' + c}>{tx}</span>}</div> })}<button className="btn ghost" style={{ marginTop: 10 }} onClick={() => ir('opor')}>Ver oportunidades</button></section>
-        {admin && <section className="card"><h3>Actividad reciente</h3>{!d.act.length ? <p className="muted">Sin movimientos.</p> : d.act.map(a => <div key={a.id} className="fila"><span>{a.user_nombre} · {a.accion}<small>{a.detalle}</small></span><small>{new Date(a.created_at).toLocaleDateString('es-CO')}</small></div>)}</section>}
+        <section className="card"><h3>Vencimientos en los próximos 30 días</h3>{!listo ? <Esq filas={3} /> : !d.venc.length ? <p className="muted">No hay nada por vencer.</p> : d.venc.slice(0, 10).map((v, i) => { const [c, tx] = semaforo(v.f); return <div key={i} className="fila"><span>{v.t}</span><span className={'sem ' + c}>{tx}</span></div> })}</section>
+        <section className="card"><h3>Proyectos en ejecución ({d.proy.length})</h3>{!listo ? <Esq filas={3} /> : !d.proy.length ? <p className="muted">No hay proyectos en ejecución.</p> : d.proy.slice(0, 6).map(p => <div key={p.id} className="fila"><span><b>{p.codigo}</b> · {p.nombre}<small>{p.cliente}</small></span><span className="muted">{p.fecha_fin_prevista ? fecha(p.fecha_fin_prevista) : ''}</span></div>)}<button className="btn ghost" style={{ marginTop: 10 }} onClick={() => ir('proy')}>Ver proyectos</button></section>
+        <section className="card"><h3>Oportunidades abiertas ({d.opor.length})</h3>{!listo ? <Esq filas={3} /> : !d.opor.length ? <p className="muted">No hay oportunidades abiertas.</p> : d.opor.slice(0, 6).map(o => { const [c, tx] = semaforo(o.fecha_cierre); return <div key={o.id} className="fila"><span>{o.entidad || 'Sin entidad'}<small>{(o.objeto || '').slice(0, 70)}</small></span>{o.fecha_cierre && <span className={'sem ' + c}>{tx}</span>}</div> })}<button className="btn ghost" style={{ marginTop: 10 }} onClick={() => ir('opor')}>Ver oportunidades</button></section>
+        {admin && <section className="card"><h3>Actividad reciente</h3>{!listo ? <Esq filas={3} /> : !d.act.length ? <p className="muted">Sin movimientos.</p> : d.act.map(a => <div key={a.id} className="fila"><span>{a.user_nombre} · {a.accion}<small>{a.detalle}</small></span><small>{new Date(a.created_at).toLocaleDateString('es-CO')}</small></div>)}</section>}
       </div>
     </div>
   )
@@ -781,7 +888,7 @@ function BancoHV({ perfil, onAbrir }) {
   const [f, setF] = useState({ q: '', area: '', estado: '', nivel: '', dron: false, viejos: false, orden: 'recientes' })
   const cargar = useCallback(async () => { const { data } = await supabase.from('candidatos').select('*').order('created_at', { ascending: false }).limit(5000); setL(data || []) }, [])
   useEffect(() => { cargar() }, [cargar])
-  if (l === null) return <div className="panel solo"><Cargando texto="Cargando hojas de vida…" /></div>
+  if (l === null) return <div className="panel solo"><Esq filas={6} /></div>
   const q = f.q.trim().toLowerCase(), hace12 = Date.now() - 365 * 864e5
   let v = l.filter(x => (!q || [x.nombre, x.email, x.titulo, x.ciudad, ...(x.herramientas || [])].join(' ').toLowerCase().includes(q)) && (!f.area || x.area === f.area) && (!f.estado || x.estado === f.estado) && (!f.nivel || x.nivel === f.nivel) && (!f.dron || x.licencia_dron) && (!f.viejos || new Date(x.actualizado_at) < hace12))
   v = [...v].sort((a, b) => f.orden === 'experiencia' ? (b.experiencia || 0) - (a.experiencia || 0) : f.orden === 'calificacion' ? (b.calificacion || 0) - (a.calificacion || 0) : 0)
@@ -798,7 +905,7 @@ function BancoHV({ perfil, onAbrir }) {
     <div className="panel solo">
       <div className="head"><div><h2>Banco de hojas de vida</h2><p className="muted">Acceso restringido a Talento Humano y administradores. Las hojas de vida se archivan solas en 06_TALENTO-HUMANO / 02_Hojas-de-Vida, ordenadas por área.</p></div>
         <div className="lnk" style={{ marginTop: 0 }}><button className="btn" onClick={() => setNuevo(true)}>+ Agregar hoja de vida</button><button className="btn ghost" onClick={exportar}>Exportar Excel</button></div></div>
-      <div className="lnk" style={{ marginTop: 0 }}><input readOnly value={enlace} onFocus={e => e.target.select()} /><button className="btn ghost" onClick={async () => { await navigator.clipboard.writeText(enlace); setOk(true) }}>{ok ? 'Copiado' : 'Copiar enlace del formulario'}</button></div>
+      <div className="lnk" style={{ marginTop: 0 }}><input readOnly value={enlace} onFocus={e => e.target.select()} /><button className="btn ghost" onClick={async () => { await navigator.clipboard.writeText(enlace); setOk(true); toast.ok('Enlace del formulario copiado') }}>{ok ? 'Copiado' : 'Copiar enlace del formulario'}</button></div>
       <small>Publica este enlace en tus redes o envíalo a quien quiera postularse. Revisa con tu abogado el texto de autorización de datos antes de difundirlo.</small>
       {msg && <p className="msg">{msg}</p>}
       <div className="seg" style={{ width: 'fit-content', margin: '16px 0 12px' }}><button className={tab === 'lista' ? 'on' : ''} onClick={() => setTab('lista')}>Candidatos ({l.length})</button><button className={tab === 'res' ? 'on' : ''} onClick={() => setTab('res')}>Métricas</button></div>
@@ -810,7 +917,7 @@ function BancoHV({ perfil, onAbrir }) {
           <select value={f.orden} onChange={sf('orden')}><option value="recientes">Más recientes</option><option value="experiencia">Mayor experiencia</option><option value="calificacion">Mejor calificados</option></select></div>
         <div className="lnk" style={{ marginTop: 0 }}><label className="chk" style={{ margin: 0 }}><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /> Solo con licencia de dron</label>
           <label className="chk" style={{ margin: 0 }}><input type="checkbox" checked={f.viejos} onChange={e => setF({ ...f, viejos: e.target.checked })} /> Sin actualizar hace más de 12 meses ({viejos})</label></div>
-        {!v.length ? <div className="vacio"><b>{l.length ? 'Ningún candidato coincide' : 'Aún no hay hojas de vida'}</b><p>{l.length ? 'Cambia los filtros.' : 'Comparte el enlace del formulario o agrega una manualmente.'}</p></div> : <div className="tabla-w" style={{ marginTop: 10 }}><table>
+        {!v.length ? <Vacio ic="cv" t={l.length ? 'Ningún candidato coincide' : 'Aún no hay hojas de vida'} d={l.length ? 'Cambia los filtros.' : 'Comparte el enlace del formulario o agrega una manualmente.'}>{!l.length && <button className="btn" onClick={() => setNuevo(true)}>+ Agregar hoja de vida</button>}</Vacio> : <div className="tabla-w" style={{ marginTop: 10 }}><table>
           <thead><tr><th>Candidato</th><th>Área</th><th>Profesión</th><th>Exp.</th><th>Ciudad</th><th>Estado</th><th>Calif.</th><th>Recibida</th></tr></thead>
           <tbody>{v.map(x => <tr key={x.id} className="clic" onClick={() => setSel(x)}><td><b>{x.nombre}</b><small>{x.email}</small></td><td>{x.area}</td><td>{x.titulo}<small>{x.nivel}</small></td><td>{x.experiencia != null ? x.experiencia + ' a' : ''}</td><td>{x.ciudad}</td>
             <td><span className={'est ' + CLASE_HV[x.estado]} style={{ marginLeft: 0 }}>{EST_HV[x.estado]}</span></td><td className="estr-t">{x.calificacion ? estrellas(x.calificacion) : ''}</td><td>{fecha(x.created_at)}</td></tr>)}</tbody></table></div>}</>}
@@ -934,7 +1041,7 @@ function Papelera({ perfil }) {
     <div className="panel solo"><h2>Papelera</h2><p className="muted">Lo que eliminas queda aquí y puedes restaurarlo. Pasados 30 días se considera vencido y un administrador puede eliminarlo para siempre.</p>
       {perfil.rol === 'admin' && <button className="btn ghost" onClick={vaciarVencidos}>Vaciar vencidos (más de 30 días)</button>}
       {msg && <p className="msg">{msg}</p>}
-      {!raizF.length && !raizD.length ? <div className="vacio">La papelera está vacía</div>
+      {!raizF.length && !raizD.length ? <Vacio ic="trash" t="La papelera está vacía" d="Lo que elimines aparecerá aquí para que puedas restaurarlo." />
         : <table><thead><tr><th>Nombre</th><th>Tipo</th><th>Eliminado</th><th>Quedan</th><th /></tr></thead><tbody>{raizF.map(f => fila('f', f))}{raizD.map(d => fila('d', d))}</tbody></table>}
     </div>
   )
@@ -1132,7 +1239,7 @@ function Equipos({ perfil }) {
     <div className="panel solo">
       <div className="head"><div><h2>Equipos</h2><p className="muted">GNSS, estaciones totales, drones y demás activos, con sus vencimientos de calibración, mantenimiento y seguro.</p></div>
         {admin && <button className="btn" onClick={() => setSel({})}>+ Nuevo equipo</button>}</div>
-      {!l.length ? <div className="vacio">Aún no hay equipos registrados</div> : <div className="tabla-w"><table><thead><tr><th>Código</th><th>Equipo</th><th>Tipo</th><th>Responsable</th><th>Estado</th><th>Calibración</th><th>Mantenimiento</th><th>Seguro / licencia</th></tr></thead>
+      {!l.length ? <Vacio ic="gps" t="Aún no hay equipos registrados" d="Registra tus equipos para controlar calibraciones, seguros y reservas." /> : <div className="tabla-w"><table><thead><tr><th>Código</th><th>Equipo</th><th>Tipo</th><th>Responsable</th><th>Estado</th><th>Calibración</th><th>Mantenimiento</th><th>Seguro / licencia</th></tr></thead>
         <tbody>{l.map(e => <tr key={e.id} className="clic" onClick={() => setSel(e)}><td>{e.codigo}</td><td>{e.nombre}<small>{[e.marca, e.modelo].filter(Boolean).join(' ')}</small></td><td>{e.tipo}</td><td>{e.responsable}</td><td>{EST_EQ[e.estado]}</td>{cel(e.proxima_calibracion)}{cel(e.proximo_mantenimiento)}{cel(e.vence_seguro)}</tr>)}</tbody></table></div>}
       <Reservas perfil={perfil} equipos={l} />
       {sel && <FichaEquipo e={sel} admin={admin} onClose={() => setSel(null)} onChange={cargar} />}
@@ -1192,7 +1299,7 @@ function Destacados({ onAbrir }) {
   }, [])
   return (
     <div className="panel solo"><h2>Destacados</h2><p className="muted">Tus carpetas y archivos favoritos. Para destacar algo, clic derecho → Destacar.</p>
-      {!fs.length && !ds.length ? <div className="vacio">Aún no has destacado nada</div> : <div className="grid">
+      {!fs.length && !ds.length ? <Vacio ic="star" t="Aún no has destacado nada" d="Marca con la estrella tus archivos y carpetas clave para tenerlos a la mano." /> : <div className="grid">
         {fs.map(f => <div key={f.id} className="it" onClick={() => onAbrir(f.id)}><div className="ic"><FolderIcon c={f.color} /></div><div className="nm">{f.nombre}</div></div>)}
         {ds.map(d => <div key={d.id} className="it" onClick={() => setPrev(d)}><div className="ic"><FileIcon n={d.nombre} /></div><div className="nm">{d.nombre}</div></div>)}</div>}
       {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
@@ -1242,10 +1349,10 @@ function MisAprobaciones({ perfil }) {
     <div className="panel solo"><h2>Mis aprobaciones</h2><p className="muted">Documentos que te piden revisar o aprobar, y el estado de los que tú solicitaste.</p>
       {msg && <p className="msg">{msg}</p>}
       <h3 className="gt">Pendientes para mí ({mias.length})</h3>
-      {!mias.length ? <div className="vacio">No tienes nada pendiente</div> : mias.map(a => <div key={a.id} className="lnk"><span><b>{a.documents?.nombre}</b> · {a.rol === 'revision' ? 'Revisar' : 'Aprobar'} v{a.version}</span>
+      {!mias.length ? <Vacio ic="okc" t="Estás al día" d="No tienes aprobaciones pendientes." /> : mias.map(a => <div key={a.id} className="lnk"><span><b>{a.documents?.nombre}</b> · {a.rol === 'revision' ? 'Revisar' : 'Aprobar'} v{a.version}</span>
         <button className="btn ghost" onClick={() => setPrev(a.documents)}>Ver documento</button><button className="btn" onClick={() => resolver(a, 'aprobado')}>Aprobar</button><button className="chip no" onClick={() => resolver(a, 'rechazado')}>Rechazar</button></div>)}
       <h3 className="gt">Solicitudes que envié</h3>
-      {!enviadas.length ? <div className="vacio">Aún no has solicitado aprobaciones</div> : <table><tbody>{enviadas.map(a => <tr key={a.id}><td>{a.documents?.nombre}</td><td>{a.rol === 'revision' ? 'Revisión' : 'Aprobación'}: {nom(us, a.user_id)}</td><td>{ESTA[a.estado]}</td><td>{a.comentario}</td></tr>)}</tbody></table>}
+      {!enviadas.length ? <Vacio ic="okc" t="Aún no has solicitado aprobaciones" /> : <table><tbody>{enviadas.map(a => <tr key={a.id}><td>{a.documents?.nombre}</td><td>{a.rol === 'revision' ? 'Revisión' : 'Aprobación'}: {nom(us, a.user_id)}</td><td>{ESTA[a.estado]}</td><td>{a.comentario}</td></tr>)}</tbody></table>}
       {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
     </div>
   )
@@ -1309,7 +1416,7 @@ function Tareas({ perfil }) {
         <select value={fe} onChange={e => setFe(e.target.value)}><option value="">Todos los estados</option>{Object.entries(EST_T).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select>
         <div className="seg"><button className={modo === 'lista' ? 'on' : ''} onClick={() => setModo('lista')}>Lista</button><button className={modo === 'gantt' ? 'on' : ''} onClick={() => setModo('gantt')}>Cronograma</button></div>
       </div>
-      {modo === 'gantt' ? gantt() : !v.length ? <div className="vacio">No hay tareas con estos filtros</div> : <div className="tabla-w"><table><thead><tr><th>Tarea</th><th>Proyecto</th><th>Responsable</th><th>Inicio</th><th>Fin</th><th>Prioridad</th><th>Estado</th></tr></thead>
+      {modo === 'gantt' ? gantt() : !v.length ? <Vacio ic="list" t="No hay tareas con estos filtros" d="Cambia los filtros o crea una tarea nueva." /> : <div className="tabla-w"><table><thead><tr><th>Tarea</th><th>Proyecto</th><th>Responsable</th><th>Inicio</th><th>Fin</th><th>Prioridad</th><th>Estado</th></tr></thead>
         <tbody>{v.map(t => <tr key={t.id}><td className={'clic' + (atras(t) ? ' rojo' : '')} onClick={() => setSel(t)}>{t.titulo}{atras(t) && ''}</td><td>{pn(t.proyecto_id)}</td><td>{nom(us, t.responsable)}</td><td>{t.fecha_inicio ? fecha(t.fecha_inicio) : '—'}</td><td>{t.fecha_fin ? fecha(t.fecha_fin) : '—'}</td><td>{t.prioridad}</td>
           <td><select value={t.estado} onChange={e => cambiar(t, e.target.value)}>{Object.entries(EST_T).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></td></tr>)}</tbody></table></div>}
       {sel && <FichaTarea t={sel} ps={ps} us={us} perfil={perfil} onClose={() => setSel(null)} onChange={cargar} />}
@@ -1591,7 +1698,7 @@ function Pqrs({ perfil }) {
     <div className="panel solo"><div className="head"><div><h2>PQRS</h2><p className="muted">Peticiones, quejas, reclamos y sugerencias de clientes. Enlace público del formulario:</p></div>
       <select value={fe} onChange={e => setFe(e.target.value)}><option value="">Todas</option>{Object.entries(EST_Q).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></div>
       <div className="lnk"><input readOnly value={pub} onFocus={e => e.target.select()} /><button className="btn" onClick={async () => { await navigator.clipboard.writeText(pub); setOk(true) }}>{ok ? '¡Copiado!' : 'Copiar enlace'}</button></div>
-      {!v.length ? <div className="vacio">No hay solicitudes</div> : <div className="tabla-w"><table><thead><tr><th>Radicado</th><th>Tipo</th><th>Solicitante</th><th>Asunto</th><th>Estado</th><th>Plazo</th></tr></thead>
+      {!v.length ? <Vacio ic="chat" t="No hay solicitudes" /> : <div className="tabla-w"><table><thead><tr><th>Radicado</th><th>Tipo</th><th>Solicitante</th><th>Asunto</th><th>Estado</th><th>Plazo</th></tr></thead>
         <tbody>{v.map(x => { const [c, t] = ['respondida', 'cerrada'].includes(x.estado) ? ['verde', '—'] : semaforo(x.fecha_limite); return <tr key={x.id} className="clic" onClick={() => setSel(x)}><td>{x.radicado}</td><td>{TIPO_Q[x.tipo]}</td><td>{x.nombre}</td><td>{x.asunto}</td><td>{EST_Q[x.estado]}</td><td><span className={'sem ' + c}>{t}</span></td></tr> })}</tbody></table></div>}
       {sel && <div className="modal" onClick={() => setSel(null)}><div className="dlg" onClick={e => e.stopPropagation()}>
         <h3>{sel.radicado} · {TIPO_Q[sel.tipo]}</h3><p><b>{sel.nombre}</b> · {sel.email}{sel.telefono ? ' · ' + sel.telefono : ''}{sel.documento ? ' · Doc. ' + sel.documento : ''}</p>
@@ -1699,9 +1806,9 @@ function Firmas({ perfil }) {
       <div className="head"><div><h2>Firmas electrónicas</h2><p className="muted">Firma documentos PDF y pídele firma a clientes y empleados.</p></div><button className="btn" onClick={() => setNuevo(true)}>+ Solicitar firmas</button></div>
       {msg && <p className="msg ok">{msg}</p>}
       <h3 className="gt">Pendientes por firmar ({mias.length})</h3>
-      {!mias.length ? <div className="vacio">No tienes documentos por firmar</div> : mias.map(f => { const s = ss.find(x => x.id === f.solicitud_id); return <div key={f.id} className="lnk"><span><b>{s?.titulo}</b></span><button className="btn" onClick={() => setFirmando({ f, s })}>Revisar y firmar</button></div> })}
+      {!mias.length ? <Vacio ic="pen" t="Nada por firmar" d="No tienes documentos pendientes de tu firma." /> : mias.map(f => { const s = ss.find(x => x.id === f.solicitud_id); return <div key={f.id} className="lnk"><span><b>{s?.titulo}</b></span><button className="btn" onClick={() => setFirmando({ f, s })}>Revisar y firmar</button></div> })}
       <h3 className="gt">Solicitudes</h3>
-      {!ss.length ? <div className="vacio">Aún no hay solicitudes de firma</div> : ss.map(s => <div key={s.id} className="com"><b>{s.titulo}</b> {chip(s.estado)} <small>{docs[s.document_id]?.nombre} · {fecha(s.created_at)}</small>
+      {!ss.length ? <Vacio ic="pen" t="Aún no hay solicitudes de firma" /> : ss.map(s => <div key={s.id} className="com"><b>{s.titulo}</b> {chip(s.estado)} <small>{docs[s.document_id]?.nombre} · {fecha(s.created_at)}</small>
         {fm.filter(f => f.solicitud_id === s.id).map(f => <div key={f.id} className="apr">{f.tipo === 'interno' ? 'Ecogis ·' : 'Externo ·'} {f.nombre} — {chip(f.estado)}{f.firmado_at && ` · ${new Date(f.firmado_at).toLocaleString('es-CO')}`}{f.motivo && <small>Motivo: {f.motivo}</small>}</div>)}
         <div className="lnk">{s.estado === 'abierta' && (s.creada_por === perfil.id || perfil.rol === 'admin') && <><button className="btn ghost" onClick={() => verEnlaces(s)}>Enlaces para externos</button><button className="chip no" onClick={() => cancelar(s)}>Cancelar</button></>}
           {s.estado === 'completa' && !s.doc_firmado_id && (s.creada_por === perfil.id || perfil.rol === 'admin') && <button className="btn" onClick={() => generar(s)}>Generar PDF firmado</button>}
@@ -1780,9 +1887,9 @@ function Campo({ perfil }) {
         {navigator.onLine && l.some(r => r.estado !== 'borrador') && <button className="btn ghost" onClick={() => sincronizarReportes()}>Enviar ahora</button>}
         {l.map(r => { const [c, t] = ESTADO[r.estado] || ESTADO.borrador; return <div key={r.id} className="com"><b>{pn(r.proyecto_id)}</b> · {r.fecha} {r.hora} <span className={'est ' + c}>{t}</span><small>{r.fotos.length} foto(s) · {r.actividades.slice(0, 80)}</small>{r.error && <small className="rojo">{r.error}</small>}
           <div className="lnk">{r.estado !== 'enviando' && <button className="chip si" onClick={() => setEdit(r)}>Editar</button>}{r.estado === 'borrador' && <button className="btn" onClick={async () => { await idbPoner({ ...r, estado: 'pendiente' }); avisarReportes(); sincronizarReportes() }}>Enviar</button>}
-            {r.estado !== 'enviando' && <button className="chip no" onClick={async () => { if (await dlg.confirmar({ titulo: 'Eliminar reporte del celular', mensaje: '¿Eliminar este reporte del celular? No se podrá recuperar.', confirmarTexto: 'Eliminar', peligro: true, icono: 'trash' })) { await idbBorrar(r.id); avisarReportes() } }}>Eliminar</button>}</div></div> })}</>}
+            {r.estado !== 'enviando' && <button className="chip no" onClick={async () => { if (await dlg.confirmar({ titulo: 'Eliminar reporte del celular', mensaje: '¿Eliminar este reporte del celular? No se podrá recuperar.', confirmarTexto: 'Eliminar', peligro: true, icono: 'trash' })) { await idbBorrar(r.id); avisarReportes(); toast.ok('Reporte eliminado') } }}>Eliminar</button>}</div></div> })}</>}
       <h3 className="gt">Enviados recientemente</h3>
-      {!srv.length ? <div className="vacio">{navigator.onLine ? 'Aún no hay reportes enviados' : 'Se muestran cuando tengas internet'}</div> : srv.map(r => <div key={r.id} className="apr"><b>{pn(r.proyecto_id)}</b> · {r.fecha} {r.hora} <small>{(r.actividades || '').slice(0, 100)}</small>{r.pdf_document_id && <button className="chip si" onClick={() => verPdf(r.pdf_document_id)}>Ver PDF</button>}</div>)}
+      {!srv.length ? <Vacio ic="pin" t={navigator.onLine ? 'Aún no hay reportes enviados' : 'Se muestran cuando tengas internet'} /> : srv.map(r => <div key={r.id} className="apr"><b>{pn(r.proyecto_id)}</b> · {r.fecha} {r.hora} <small>{(r.actividades || '').slice(0, 100)}</small>{r.pdf_document_id && <button className="chip si" onClick={() => verPdf(r.pdf_document_id)}>Ver PDF</button>}</div>)}
       {edit && <FormReporte r={edit.id ? edit : null} cat={cat} perfil={perfil} onClose={() => setEdit(null)} />}
       {prev && <Preview d={prev} onClose={() => setPrev(null)} />}
     </div>
@@ -1801,43 +1908,42 @@ function Grupos() {
     const { data: u } = await supabase.from('profiles').select('id,nombre,email').eq('activo', true).order('nombre'); setUs(u || [])
   }, [])
   useEffect(() => { cargar() }, [cargar])
-  const crear = async () => { const n = await dlg.pedir({ titulo: 'Nueva área de trabajo', etiqueta: 'Nombre del área', placeholder: 'ej. Técnica, Administrativa, Talento Humano', requerido: true, confirmarTexto: 'Crear área', icono: 'users' }); if (!n?.trim()) return; const { error } = await supabase.from('grupos').insert({ nombre: n.trim() }); if (error) alert(error.message); cargar() }
+  const crear = async () => { const n = await dlg.pedir({ titulo: 'Nueva área de trabajo', etiqueta: 'Nombre del área', placeholder: 'ej. Técnica, Administrativa, Talento Humano', requerido: true, confirmarTexto: 'Crear área', icono: 'users' }); if (!n?.trim()) return; const { error } = await supabase.from('grupos').insert({ nombre: n.trim() }); if (error) toast.error('No se pudo crear el área', error.message); else toast.ok('Área creada', n.trim()); cargar() }
   const marcar = async (g, u, on) => { if (on) await supabase.from('grupo_miembros').insert({ grupo_id: g.id, user_id: u.id }); else await supabase.from('grupo_miembros').delete().eq('grupo_id', g.id).eq('user_id', u.id); registrar(on ? 'Agregó a grupo' : 'Quitó de grupo', `${g.nombre}: ${u.nombre || u.email}`); cargar() }
   return (
     <div style={{ marginTop: 32 }}><div className="head"><div><h3 className="gt" style={{ margin: 0 }}>Áreas de trabajo</h3><p className="muted">Agrupa a las personas por dependencia y dale acceso a una carpeta privada a toda un área (clic derecho en la carpeta → Permisos y privacidad).</p></div><button className="btn" onClick={crear}>+ Nueva área</button></div>
-      {!gs.length && <div className="vacio">Aún no hay áreas. Crea la primera, por ejemplo “Dirección Técnica / Operaciones”.</div>}
-      {gs.map(g => <div key={g.id} className="com"><b>{g.nombre}</b> <button className="x2" onClick={async () => { if (await dlg.confirmar({ titulo: 'Eliminar área', mensaje: `¿Eliminar el área "${g.nombre}"?`, confirmarTexto: 'Eliminar', peligro: true, icono: 'users' })) { await supabase.from('grupos').delete().eq('id', g.id); cargar() } }}>× eliminar área</button>
+      {!gs.length && <Vacio ic="users" t="Aún no hay áreas" d="Crea la primera, por ejemplo “Dirección Técnica / Operaciones”." />}
+      {gs.map(g => <div key={g.id} className="com"><b>{g.nombre}</b> <button className="x2" onClick={async () => { if (await dlg.confirmar({ titulo: 'Eliminar área', mensaje: `¿Eliminar el área "${g.nombre}"?`, confirmarTexto: 'Eliminar', peligro: true, icono: 'users' })) { await supabase.from('grupos').delete().eq('id', g.id); toast.ok('Área eliminada'); cargar() } }}>× eliminar área</button>
         <div className="plist">{us.map(u => <label key={u.id} className="chk"><input type="checkbox" checked={ms.some(m => m.grupo_id === g.id && m.user_id === u.id)} onChange={e => marcar(g, u, e.target.checked)} /> {u.nombre || u.email}</label>)}</div></div>)}
     </div>
   )
 }
 
 function Drive({ perfil, q, inicio, irVista }) {
-  const [folders, setFolders] = useState([]), [docs, setDocs] = useState([]), [cur, setCur] = useState(null), [idx, setIdx] = useState(0)
+  const [folders, setFolders] = useState([]), [docs, setDocs] = useState([]), [cur, setCur] = useState(() => window.history.state?.f ?? null), [idx, setIdx] = useState(() => window.history.state?.i ?? 0), [listo, setListo] = useState(false)
   const [vista, setVista] = useState('grid'), [ft, setFt] = useState(''), [menu, setMenu] = useState(null), [nuevo, setNuevo] = useState(false)
   const [prev, setPrev] = useState(null), [share, setShare] = useState(null), [pend, setPend] = useState(null)
   const [over, setOver] = useState(false), [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [rec, setRec] = useState(false), [uso, setUso] = useState(0), [perm, setPerm] = useState(null), [prog, setProg] = useState(null), [ficha, setFicha] = useState(null), [favs, setFavs] = useState(new Set())
-  const drag = useRef(null), inp = useRef(), mx = useRef(0), nvInp = useRef(), nvDoc = useRef(null), dirInp = useRef()
+  const drag = useRef(null), inp = useRef(), nvInp = useRef(), nvDoc = useRef(null), dirInp = useRef()
 
   const cargar = useCallback(async () => {
     const { data: f } = await supabase.from('folders').select('*').is('deleted_at', null).order('nombre'); setFolders(f || [])
     const { data: fv } = await supabase.from('favoritos').select('item_type,item_id'); setFavs(new Set((fv || []).map(x => x.item_type + x.item_id)))
     let qq = supabase.from('documents').select('*').order('nombre')
     qq = q ? qq.or(`nombre.ilike.%${q.replace(/[,(){}"]/g, '')}%,etiquetas.cs.{${q.toLowerCase().replace(/[,(){}"\s]/g, '')}}`) : rec ? supabase.from('documents').select('*').order('created_at', { ascending: false }).limit(30) : cur ? qq.eq('folder_id', cur) : qq.is('folder_id', null)
-    const { data: d } = await qq.is('deleted_at', null); setDocs(d || [])
+    const { data: d } = await qq.is('deleted_at', null); setDocs(d || []); setListo(true)
     const { data: u } = await supabase.from('documents').select('tamano'); setUso((u || []).reduce((a, x) => a + (x.tamano || 0), 0))
   }, [cur, q, rec])
   useEffect(() => { cargar() }, [cargar])
   useEffect(() => {
-    window.history.replaceState({ f: null, i: 0 }, '')
     const p = e => { setRec(false); setCur(e.state?.f ?? null); setIdx(e.state?.i ?? 0) }
     const c = () => { setMenu(null); setNuevo(false) }
     window.addEventListener('popstate', p); window.addEventListener('click', c)
     return () => { window.removeEventListener('popstate', p); window.removeEventListener('click', c) }
   }, [])
-  const ir = id => { const i = (window.history.state?.i ?? 0) + 1; mx.current = i; window.history.pushState({ f: id, i }, ''); setRec(false); setCur(id); setIdx(i) }
+  const ir = id => { const i = (window.history.state?.i ?? 0) + 1; NAVH.max = i; window.history.pushState({ v: 'docs', f: id, i }, ''); setRec(false); setCur(id); setIdx(i) }
 
-  useEffect(() => { if (inicio) ir(inicio.id) }, [inicio])
+  useEffect(() => { if (inicio && inicio !== NAVH.ultimo) { NAVH.ultimo = inicio; ir(inicio.id) } }, [inicio])
   const descend = id => [id, ...folders.filter(f => f.parent_id === id).flatMap(f => descend(f.id))]
   const actual = folders.find(x => x.id === cur)
   const ruta = []; for (let f = actual; f; f = folders.find(x => x.id === f.parent_id)) ruta.unshift(f)
@@ -1847,7 +1953,7 @@ function Drive({ perfil, q, inicio, irVista }) {
   const crearCarpeta = async () => {
     const nombre = await dlg.pedir({ titulo: 'Nueva carpeta', etiqueta: 'Nombre de la carpeta o proyecto', requerido: true, confirmarTexto: 'Crear', icono: 'folder' }); if (!nombre?.trim()) return
     const { error } = await supabase.from('folders').insert({ nombre: nombre.trim(), parent_id: cur, created_by: perfil.id })
-    if (error) setMsg(error.message); cargar()
+    if (error) setMsg(error.message); else toast.ok('Carpeta creada', nombre.trim()); cargar()
   }
   const crearProyecto = async () => {
     const pr = await pedirProyecto(); if (!pr) return
@@ -1949,7 +2055,7 @@ function Drive({ perfil, q, inicio, irVista }) {
     setBusy(false); cargar()
   }
   const descargar = async d => { const u = await signed(d.path, d.nombre); if (u) { registrar('Descargó', d.nombre); window.open(u, '_blank') } }
-  const renombrar = async (t, x) => { const n = await dlg.pedir({ titulo: t === 'f' ? 'Renombrar carpeta' : 'Renombrar archivo', etiqueta: 'Nuevo nombre', valorInicial: x.nombre, seleccionarNombre: t === 'd', requerido: true, confirmarTexto: 'Renombrar', icono: 'pen' }); if (!n?.trim()) return; await supabase.from(t === 'f' ? 'folders' : 'documents').update({ nombre: n.trim() }).eq('id', x.id); cargar() }
+  const renombrar = async (t, x) => { const n = await dlg.pedir({ titulo: t === 'f' ? 'Renombrar carpeta' : 'Renombrar archivo', etiqueta: 'Nuevo nombre', valorInicial: x.nombre, seleccionarNombre: t === 'd', requerido: true, confirmarTexto: 'Renombrar', icono: 'pen' }); if (!n?.trim()) return; await supabase.from(t === 'f' ? 'folders' : 'documents').update({ nombre: n.trim() }).eq('id', x.id); toast.ok('Nombre actualizado'); cargar() }
   const colorear = async (f, c) => { await supabase.from('folders').update({ color: c }).eq('id', f.id); setMenu(null); cargar() }
   const borrar = async (t, x) => {
     if (!(await dlg.confirmar({ titulo: 'Enviar a la papelera', mensaje: `¿Enviar "${x.nombre}" a la papelera?${t === 'f' ? ' Se incluye todo su contenido.' : ''} Podrás restaurarlo.`, confirmarTexto: 'Enviar a la papelera', peligro: true, icono: 'trash' }))) return
@@ -2013,7 +2119,7 @@ function Drive({ perfil, q, inicio, irVista }) {
         <div className="bar">
           <div className="navb">
             <button disabled={idx < 1} onClick={() => window.history.back()} title="Atrás">←</button>
-            <button disabled={idx >= mx.current} onClick={() => window.history.forward()} title="Adelante">→</button>
+            <button disabled={idx >= NAVH.max} onClick={() => window.history.forward()} title="Adelante">→</button>
             <button disabled={!cur} onClick={() => ir(actual?.parent_id ?? null)} title="Subir un nivel">↑</button>
           </div>
           <div className="crumbs">
@@ -2026,7 +2132,8 @@ function Drive({ perfil, q, inicio, irVista }) {
         {busy && <p className="msg ok">{prog ? `Subiendo ${prog.nombre}… ${prog.pct}%` : 'Subiendo archivos…'}</p>}{msg && <p className="msg">{msg}</p>}
         {vista === 'list' && subs.length + lista.length > 0 && <div className="it head"><div /><div>Nombre</div><div>Tipo</div><div>Tamaño</div><div>Subido por</div><div>Fecha</div><div /></div>}
         <div className={vista}>{subs.map(f => item('f', f))}{lista.map(d => item('d', d))}</div>
-        {subs.length + lista.length === 0 && <div className="vacio"><b>{q ? 'Sin resultados' : 'Aquí no hay nada todavía'}</b><p>{q ? 'Prueba con otro nombre.' : 'Arrastra archivos o usa el botón Nuevo.'}</p></div>}
+        {!listo && <Esq grid={vista === 'grid'} filas={vista === 'grid' ? 8 : 5} />}
+        {listo && subs.length + lista.length === 0 && <Vacio ic={q ? 'search' : 'folder'} t={q ? 'Sin resultados' : 'Aquí no hay nada todavía'} d={q ? 'Prueba con otro nombre.' : 'Arrastra archivos aquí o usa los botones.'}>{!q && <><button className="btn" onClick={() => inp.current?.click()}>Subir archivos</button><button className="btn ghost" onClick={crearCarpeta}>Nueva carpeta</button></>}</Vacio>}
         {over && <div className="drop">Suelta los archivos para subirlos</div>}
       </main>
       {menu && <div className="ctx" style={{ left: Math.min(menu.x, window.innerWidth - 200), top: Math.min(menu.y, window.innerHeight - 260) }} onClick={e => e.stopPropagation()}>
@@ -2119,7 +2226,7 @@ function MiCuenta({ perfil, onPerfil, onSeg }) {
       onPerfil({ avatar: path }); setMsg('')
     } catch (e) { setMsg('No se pudo cambiar la foto: ' + (e.message || e)) }
   }
-  const cambiarNombre = async () => { const v = await dlg.pedir({ titulo: 'Editar nombre', etiqueta: 'Tu nombre', valorInicial: perfil.nombre || '', requerido: true, confirmarTexto: 'Guardar', icono: 'users' }); if (!v?.trim()) return; const { error } = await supabase.rpc('actualizar_mi_perfil', { p_nombre: v.trim(), p_avatar: null }); if (!error) onPerfil({ nombre: v.trim() }) }
+  const cambiarNombre = async () => { const v = await dlg.pedir({ titulo: 'Editar nombre', etiqueta: 'Tu nombre', valorInicial: perfil.nombre || '', requerido: true, confirmarTexto: 'Guardar', icono: 'users' }); if (!v?.trim()) return; const { error } = await supabase.rpc('actualizar_mi_perfil', { p_nombre: v.trim(), p_avatar: null }); if (!error) { onPerfil({ nombre: v.trim() }); toast.ok('Nombre actualizado') } }
   return (
     <div className="acct" onClick={e => e.stopPropagation()}>
       <div className="acct-top"><Avatar u={perfil} size={52} /><div><b>{perfil.nombre || 'Sin nombre'}</b><span>{perfil.email}</span></div></div>
@@ -2143,9 +2250,9 @@ function Accesos({ perfil }) {
     const nombre = fm.nombre; let url = fm.url
     if (!/^https?:\/\//i.test(url.trim())) url = 'https://' + url.trim()
     const grupo = (fm.grupo || '').trim() || 'Otros'
-    await supabase.from('links').insert({ nombre: nombre.trim(), url: url.trim(), grupo: grupo.trim(), orden: 100 + l.length }); cargar()
+    await supabase.from('links').insert({ nombre: nombre.trim(), url: url.trim(), grupo: grupo.trim(), orden: 100 + l.length }); toast.ok('Acceso agregado', nombre.trim()); cargar()
   }
-  const quitar = async x => { if (await dlg.confirmar({ titulo: 'Quitar acceso', mensaje: `¿Quitar "${x.nombre}"?`, confirmarTexto: 'Quitar', peligro: true, icono: 'link' })) { await supabase.from('links').delete().eq('id', x.id); cargar() } }
+  const quitar = async x => { if (await dlg.confirmar({ titulo: 'Quitar acceso', mensaje: `¿Quitar "${x.nombre}"?`, confirmarTexto: 'Quitar', peligro: true, icono: 'link' })) { await supabase.from('links').delete().eq('id', x.id); toast.ok('Acceso eliminado'); cargar() } }
   const grupos = [...new Set(l.map(x => x.grupo))]
   const pal = ['#2a2aff', '#00a6cc', '#374845', '#8e24aa', '#e37400', '#2e7d32', '#c2185b']
   return (
@@ -2164,7 +2271,18 @@ function Accesos({ perfil }) {
 }
 
 function Principal() {
-  const [sesion, setSesion] = useState(undefined), [perfil, setPerfil] = useState(null), [vista, setVista] = useState('inicio'), [q, setQ] = useState(''), [cuenta, setCuenta] = useState(false), [recuperar, setRecuperar] = useState(false), [mas, setMas] = useState(false), [inicio, setInicio] = useState(null), [pend, setPend] = useState(0), [pendF, setPendF] = useState(0), [offline, setOffline] = useState(!navigator.onLine), [pendCampo, setPendCampo] = useState(0), [navAb, setNavAb] = useState(false), [esTH, setEsTH] = useState(false), [mfa, setMfa] = useState('ok'), [seg, setSeg] = useState(false), [tieneMfa, setTieneMfa] = useState(true)
+  const [sesion, setSesion] = useState(undefined), [perfil, setPerfil] = useState(null), [vista, setVistaRaw] = useState('inicio'), [navI, setNavI] = useState(() => window.history.state?.i ?? 0), [q, setQ] = useState(''), [cuenta, setCuenta] = useState(false), [recuperar, setRecuperar] = useState(false), [mas, setMas] = useState(false), [inicio, setInicio] = useState(null), [pend, setPend] = useState(0), [pendF, setPendF] = useState(0), [offline, setOffline] = useState(!navigator.onLine), [pendCampo, setPendCampo] = useState(0), [navAb, setNavAb] = useState(false), [esTH, setEsTH] = useState(false), [mfa, setMfa] = useState('ok'), [seg, setSeg] = useState(false), [tieneMfa, setTieneMfa] = useState(true)
+  const setVista = v => {
+    if (window.history.state?.v === v) return setVistaRaw(v)
+    const i = (window.history.state?.i ?? 0) + 1; NAVH.max = i
+    window.history.pushState({ v, f: null, i }, ''); setNavI(i); setVistaRaw(v)
+  }
+  useEffect(() => {
+    if (window.history.state?.v === undefined) window.history.replaceState({ v: 'inicio', f: null, i: 0 }, '')
+    else { setVistaRaw(window.history.state.v); setNavI(window.history.state.i ?? 0) }
+    const p = e => { const st = e.state; if (st?.v) { setVistaRaw(st.v); setNavI(st.i ?? 0) } }
+    window.addEventListener('popstate', p); return () => window.removeEventListener('popstate', p)
+  }, [])
   useEffect(() => {
     const cache = () => { const c = leerJSON(PERFIL_KEY); return c ? { user: { id: c.id }, offline: true } : null }
     supabase.auth.getSession().then(({ data }) => setSesion(data.session || (!navigator.onLine ? cache() : null))).catch(() => setSesion(cache()))
@@ -2178,7 +2296,7 @@ function Principal() {
   }, [sesion])
   useEffect(() => { const c = () => { setCuenta(false); setMas(false) }; window.addEventListener('click', c); return () => window.removeEventListener('click', c) }, [])
   useEffect(() => { ACTOR = perfil }, [perfil])
-  const abrir = id => { setInicio({ id }); setVista('docs') }
+  const abrir = id => { setInicio({ id }); setVistaRaw('docs') }
   useEffect(() => {
     if (!perfil) return
     const contar = async () => setPendCampo((await idbTodos()).length), h = () => contar(), on = () => sincronizarReportes()
@@ -2204,7 +2322,7 @@ function Principal() {
   return (
     <div className="shell">
       <aside className={'sidenav' + (navAb ? ' abierto' : '')}>
-        <div className="sn-logo"><Logo h={34} sub={false} /></div>
+        <div className="sn-logo" role="button" tabIndex={0} title="Ir al inicio" aria-label="Ir al inicio" onClick={() => { setQ(''); setNavAb(false); setCuenta(false); setVista('inicio') }} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.click() } }}><Logo h={34} sub={false} /></div>
         <nav>{NAV.filter(g => !g.admin || esAdmin).map((g, i) => <div key={i}>{g.t && <div className="sn-t">{g.t}</div>}
           {g.items.filter(it => !it[3] || (it[3] === 'th' ? esAdmin || esTH : esAdmin)).map(([k, t, ic]) => <button key={k} className={'sn-i' + (vista === k ? ' on' : '')} onClick={() => { setVista(k); setNavAb(false) }}><Ico n={ic} /><span>{t}</span>{badge(k) > 0 && <b className="sn-b">{badge(k)}</b>}</button>)}</div>)}</nav>
         <div className="sn-pie">Ecogis Geomatic S.A.S.</div>
@@ -2213,7 +2331,7 @@ function Principal() {
       <div className="mainc">
         <header className="topbar">
           <button className="ib" onClick={() => setNavAb(true)} aria-label="Abrir menú"><Ico n="menu" /></button>
-          <div className="buscar"><Ico n="search" size={16} /><input placeholder="Buscar archivos y carpetas" value={q} onChange={e => { setQ(e.target.value); setVista('docs') }} /></div>
+          {navI > 0 && vista !== 'docs' && <button type="button" className="nav-atras" onClick={() => window.history.back()} title="Volver a la pantalla anterior"><Ico n="back" size={16} /><span>Atrás</span></button>}<div className="buscar"><Ico n="search" size={16} /><input placeholder="Buscar archivos y carpetas" value={q} onChange={e => { setQ(e.target.value); setVista('docs') }} /></div>
           <div className="tb-der">{offline && <span className="chipoff">Sin conexión</span>}
             <div className="avw"><button className="av" title="Mi cuenta" onClick={e => { e.stopPropagation(); setCuenta(!cuenta) }}><Avatar u={perfil} size={34} /></button>
               {cuenta && <MiCuenta perfil={perfil} onPerfil={c => { const n = { ...perfil, ...c }; setPerfil(n); try { localStorage.setItem(PERFIL_KEY, JSON.stringify(n)) } catch { /* sin espacio */ } }} onSeg={() => { setCuenta(false); setSeg(true) }} />}</div></div>
@@ -2243,5 +2361,5 @@ export default function App() {
     : q.has('pqrs') ? <PqrsPublica />
     : q.has('empleo') ? <EmpleoPublico />
     : <Principal />
-  return <><EstilosEco /><DialogoHost />{pagina}</>
+  return <><EstilosEco /><DialogoHost /><ToastHost /><AtajosGlobales />{pagina}</>
 }
