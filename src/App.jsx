@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import logo from './logo.svg'
 import { EMPRESA, TIPOS_DOC, MODALIDADES as MODALIDADES_VINC, DEDICACIONES, PLANTILLAS_FUNCIONES, armarSnapshot, matrizQR, generarCertificadoPdf, nombreArchivoCertificado, miles } from './certificadoPdf.js'
+import { generarContratoPdf, extraPorDefecto, nombreArchivoContrato } from './contratoPdf.js'
 
 const APP = 'Portal corporativo'
 let ACTOR = null
@@ -2359,7 +2360,7 @@ function FormVinculacion({ v, usuarios = [], onClose, onChange }) {
     tipo_vinculacion: v?.tipo_vinculacion || 'empleado', cargo: v?.cargo || '', modalidad: v?.modalidad || '', numero_contrato: v?.numero_contrato || '', objeto: v?.objeto || '',
     fecha_inicio: v?.fecha_inicio || '', fecha_fin: v?.fecha_fin || '', dedicacion: v?.dedicacion || 'tiempo completo', valor_mensual: v?.valor_mensual ?? '', funciones: (v?.funciones || []).join('\n')
   })
-  const [msg, setMsg] = useState(''), [gu, setGu] = useState(false)
+  const [msg, setMsg] = useState(''), [gu, setGu] = useState(false), [ct, setCt] = useState(null)
   const set = k => e => setF({ ...f, [k]: e.target.value })
   const elegirUsuario = id => { const u = usuarios.find(x => x.id === id); setF({ ...f, user_id: id, nombre: f.nombre || u?.nombre || '' }) }
   const cambiarTipo = t => setF({ ...f, tipo_vinculacion: t, modalidad: MODALIDADES_VINC[t].includes(f.modalidad) ? f.modalidad : '' })
@@ -2372,9 +2373,13 @@ function FormVinculacion({ v, usuarios = [], onClose, onChange }) {
       cargo: f.cargo.trim(), modalidad: f.modalidad || null, numero_contrato: f.numero_contrato.trim() || null, objeto: f.objeto.trim() || null, fecha_inicio: f.fecha_inicio, fecha_fin: f.fecha_fin || null,
       dedicacion: f.dedicacion, valor_mensual: f.valor_mensual === '' ? null : Number(soloDigitos(f.valor_mensual)), funciones: f.funciones.split('\n').map(x => x.trim()).filter(Boolean), updated_at: new Date().toISOString()
     }
-    const { error } = v?.id ? await supabase.from('vinculaciones').update(d).eq('id', v.id) : await supabase.from('vinculaciones').insert({ ...d, created_by: ACTOR?.id })
+    let fila = null, error
+    if (v?.id) ({ error } = await supabase.from('vinculaciones').update(d).eq('id', v.id))
+    else ({ data: fila, error } = await supabase.from('vinculaciones').insert({ ...d, created_by: ACTOR?.id }).select().single())
     if (error) { setGu(false); return setMsg(error.message) }
-    registrar('Registró vinculación', f.nombre); onChange(); onClose()
+    registrar('Registró vinculación', f.nombre); onChange()
+    if (fila && await dlg.confirmar({ titulo: 'Vinculación guardada', mensaje: 'Quieres generar ahora el contrato, con todas sus cláusulas según el tipo de vinculación?', confirmarTexto: 'Generar contrato', cancelarTexto: 'Más tarde', icono: 'cert' })) { setGu(false); setCt(fila); return }
+    onClose()
   }
   const borrar = async () => {
     if (!(await dlg.confirmar({ titulo: 'Eliminar vinculación', mensaje: 'Solo se puede eliminar si no tiene certificados emitidos.', confirmarTexto: 'Eliminar', peligro: true, icono: 'trash' }))) return
@@ -2405,7 +2410,8 @@ function FormVinculacion({ v, usuarios = [], onClose, onChange }) {
         <label className="et2">{emp ? 'Funciones' : 'Obligaciones y actividades'} (una por línea; también se pueden ajustar al emitir cada certificado)<textarea rows={5} value={f.funciones} onChange={set('funciones')} /></label>
       </div>
       {msg && <p className="msg">{msg}</p>}
-      <div className="dact">{v?.id && <button className="chip no" onClick={borrar}>Eliminar</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={gu} onClick={guardar}>{gu ? 'Guardando…' : 'Guardar'}</button></div>
+      <div className="dact">{v?.id && <button className="chip no" onClick={borrar}>Eliminar</button>}{v?.id && <button className="btn ghost" onClick={() => setCt(v)}>Generar contrato</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={gu} onClick={guardar}>{gu ? 'Guardando…' : 'Guardar'}</button></div>
+      {ct && <ContratoDialog v={ct} onClose={() => { setCt(null); onClose() }} />}
     </div></div>
   )
 }
@@ -2566,10 +2572,48 @@ function FirmantesCert({ firmantes, onChange }) {
   )
 }
 
+function ContratoDialog({ v, onClose }) {
+  const emp = v.tipo_vinculacion === 'empleado', [x, setX] = useState(() => extraPorDefecto(v)), [prev, setPrev] = useState(null), [msg, setMsg] = useState(''), [gen, setGen] = useState(false)
+  const set = k => e => setX({ ...x, [k]: e.target.value })
+  const generar = async vista => {
+    if (!Number(soloDigitos(x.valor))) return setMsg(`Escribe ${emp ? 'el salario' : 'los honorarios'} mensual.`)
+    if (v.modalidad === 'a término fijo' && !v.fecha_fin) return setMsg('El contrato a término fijo necesita la fecha de terminación: edítala en la vinculación.')
+    setGen(true); setMsg('')
+    try {
+      await cargarLib(PDFLIB_URL, 'PDFLib'); const lg = await logoParaPdf()
+      const bytes = await generarContratoPdf({ PDFLib: window.PDFLib, v, x, logoPng: lg?.bytes, logoAsp: lg?.asp, vistaPrevia: vista })
+      if (!vista) registrar('Generó contrato', `${v.nombre} · ${ETQ_VINC[v.tipo_vinculacion]}`)
+      setPrev({ bytes, vista })
+    } catch (e) { setMsg('No se pudo generar el contrato: ' + (e.message || e)) }
+    setGen(false)
+  }
+  return (
+    <div className="modal" style={{ zIndex: 85 }} onClick={e => { e.stopPropagation(); onClose() }}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={e => e.stopPropagation()}>
+      <h3>{emp ? 'Contrato individual de trabajo' : 'Contrato de prestación de servicios'}</h3>
+      <p className="muted">{v.nombre} · {v.cargo} · {v.modalidad || (emp ? 'a término indefinido' : 'prestación de servicios')}. Las cláusulas se arman solas según el tipo de contrato; completa los datos que faltan.</p>
+      <div className="frm">
+        <label>Ciudad de suscripción<input value={x.ciudad} onChange={set('ciudad')} /></label><label>Fecha de suscripción<input type="date" value={x.fecha_suscripcion} onChange={set('fecha_suscripcion')} /></label>
+        <label>{emp ? 'Salario mensual (COP)' : 'Honorarios mensuales (COP)'}<input inputMode="numeric" value={x.valor} onChange={set('valor')} /></label>
+        {emp ? <label>Periodo de prueba (vacío = no se pacta)<input value={x.periodo_prueba} onChange={set('periodo_prueba')} /></label> : <label>Correo de {v.nombre.split(' ')[0]}<input value={x.correo} onChange={set('correo')} /></label>}
+        <label className="et2">Lugar de prestación / ejecución<input value={x.lugar_ejecucion} onChange={set('lugar_ejecucion')} /></label>
+        <label>Dirección de {v.nombre.split(' ')[0]}<input value={x.direccion} onChange={set('direccion')} /></label><label>Teléfono<input value={x.telefono} onChange={set('telefono')} /></label>
+        {emp && <label className="et2">Correo<input value={x.correo} onChange={set('correo')} /></label>}
+        {emp && <label className="et2">Jornada (vacío = máxima legal vigente)<textarea rows={2} value={x.jornada} onChange={set('jornada')} placeholder="ej. De lunes a viernes de 7:30 a. m. a 5:30 p. m., con una hora de almuerzo." /></label>}
+        <label className="et2">Forma de pago<textarea rows={2} value={x.forma_pago} onChange={set('forma_pago')} /></label>
+        <label className="et2">Cláusulas adicionales (una por línea, opcional)<textarea rows={3} value={x.clausulas_extra} onChange={set('clausulas_extra')} /></label>
+      </div>
+      <p className="muted" style={{ fontSize: 12 }}>Es una plantilla base según el tipo de contrato. Antes de firmarlo, que lo revise tu asesor jurídico, sobre todo el periodo de prueba, la jornada y las condiciones salariales.</p>
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn ghost" onClick={onClose}>Cerrar</button><button className="btn ghost" disabled={gen} onClick={() => generar(true)}>Vista previa</button><button className="btn" disabled={gen} onClick={() => generar(false)}>{gen ? 'Generando…' : 'Generar contrato'}</button></div>
+      {prev && <VisorCert titulo={prev.vista ? 'Vista previa (no tiene validez)' : 'Contrato listo para firmar'} bytes={prev.bytes} onClose={() => setPrev(null)}>{!prev.vista && <button className="btn" onClick={() => descargarBytes(prev.bytes, nombreArchivoContrato(v, x))}>Descargar PDF</button>}</VisorCert>}
+    </div></div>
+  )
+}
+
 function Certificados({ perfil, esTH }) {
   const admin = perfil.rol === 'admin', gestion = admin || esTH
   const [tab, setTab] = useState('cert'), [vincs, setVincs] = useState([]), [certs, setCerts] = useState([]), [firmantes, setFirmantes] = useState([]), [usuarios, setUsuarios] = useState([]), [cargado, setCargado] = useState(false)
-  const [formV, setFormV] = useState(null), [emitir, setEmitir] = useState(null), [listo, setListo] = useState(null), [firmando, setFirmando] = useState(null), [subiendo, setSubiendo] = useState(null), [ver, setVer] = useState(null), [miFirma, setMiFirma] = useState(false), [q, setQ] = useState('')
+  const [formV, setFormV] = useState(null), [emitir, setEmitir] = useState(null), [listo, setListo] = useState(null), [firmando, setFirmando] = useState(null), [subiendo, setSubiendo] = useState(null), [ver, setVer] = useState(null), [miFirma, setMiFirma] = useState(false), [contrato, setContrato] = useState(null), [q, setQ] = useState('')
   const cargar = useCallback(async () => {
     const [a, b, c] = await Promise.all([supabase.from('vinculaciones').select('*').order('nombre'), supabase.from('certificados').select('*').order('created_at', { ascending: false }), supabase.from('certificados_firmantes').select('id,user_id,nombre,documento,cargo,activo,tiene_firma,created_at').order('nombre')])
     setVincs(a.data || []); setCerts(b.data || []); setFirmantes(c.data || []); setCargado(true)
@@ -2627,7 +2671,7 @@ function Certificados({ perfil, esTH }) {
           {!vincs.length ? <Vacio ic="users" t="Aún no hay vinculaciones" d="Registra a la primera persona para poder certificarla." />
             : <div className="tabla-w"><table><thead><tr><th>Persona</th><th>Tipo</th><th>Cargo / rol</th><th>Periodo</th><th /></tr></thead><tbody>
               {vincs.map(v => <tr key={v.id}><td>{v.nombre}<small>{usuarios.find(u => u.id === v.user_id) ? 'Con cuenta' : 'Sin cuenta'}</small></td><td><span className={'est ' + (v.tipo_vinculacion === 'empleado' ? '' : 'revision')} style={{ marginLeft: 0 }}>{ETQ_VINC[v.tipo_vinculacion]}</span></td><td>{v.cargo}</td><td>{periodoV(v)}</td>
-                <td style={{ whiteSpace: 'nowrap' }}><button className="chip si" onClick={() => setEmitir({ v })}>Certificado</button> <button className="chip" onClick={() => setFormV(v)}>Editar</button></td></tr>)}</tbody></table></div>}</div>}
+                <td style={{ whiteSpace: 'nowrap' }}><button className="chip si" onClick={() => setEmitir({ v })}>Certificado</button> <button className="chip si" onClick={() => setContrato(v)}>Contrato</button> <button className="chip" onClick={() => setFormV(v)}>Editar</button></td></tr>)}</tbody></table></div>}</div>}
         {admin && tab === 'firmantes' && <FirmantesCert firmantes={firmantes} onChange={cargar} />}
       </>}
       {formV && <FormVinculacion v={formV.id ? formV : null} usuarios={usuarios} onClose={() => setFormV(null)} onChange={cargar} />}
@@ -2638,6 +2682,7 @@ function Certificados({ perfil, esTH }) {
       {firmando && <FirmarCert c={firmando} onClose={() => setFirmando(null)} onListo={() => { setFirmando(null); toast.ok('Certificado firmado'); cargar() }} />}
       {subiendo && <SubirFirmado c={subiendo} onClose={() => setSubiendo(null)} onListo={() => { setSubiendo(null); toast.ok('Certificado marcado como firmado'); cargar() }} />}
       {ver && <VisorCert titulo={ver.c.consecutivo} path={ver.firmado ? ver.c.path_firmado : ver.c.path_pdf} onClose={() => setVer(null)} />}
+      {contrato && <ContratoDialog v={contrato} onClose={() => setContrato(null)} />}
       {miFirma && <MiFirma onClose={() => { setMiFirma(false); cargar() }} />}
     </div>
   )

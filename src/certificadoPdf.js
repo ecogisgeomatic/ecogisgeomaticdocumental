@@ -8,7 +8,8 @@ export const EMPRESA = {
   domicilio: 'CL 7B 21, Barrio La Esperanza – Valledupar, Cesar',
   correo: 'ecogisgeomatic@gmail.com',
   tel: '3123257225',
-  ciudad: 'Valledupar, Cesar'
+  ciudad: 'Valledupar, Cesar',
+  representante: { nombre: 'ANDRÉS JOSÉ URQUIJO PARRA', documento: '1003168448', tipo_documento: 'CC', cargo: 'Representante Legal' }
 }
 
 export const TIPOS_DOC = { CC: 'cédula de ciudadanía', CE: 'cédula de extranjería', PPT: 'Permiso por Protección Temporal (PPT)', PAS: 'pasaporte' }
@@ -152,7 +153,8 @@ export const generarCertificadoPdf = async opts => {
   pdf.setTitle(`Certificación ${consecutivo || ''}`.trim()); pdf.setAuthor(EMPRESA.razon); pdf.setSubject('Certificación de vinculación'); pdf.setCreator('Gerencia Ecogis Geomatic')
 
   const limpio = x => String(x ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').replace(/[^\x20-\x7E\xA0-\xFF\u2022\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u20AC]/g, '?')
-  const ancho = (t, f, sz) => f.widthOfTextAtSize(t, sz)
+  // pdf-lib mide con kerning pero dibuja sin él: se mide letra por letra para que los espacios no se coman
+  const ancho = (t, f, sz) => { let w = 0; for (const ch of t) w += f.widthOfTextAtSize(ch, sz); return w }
 
   // Palabras con sus tramos (una palabra puede mezclar negrita y texto normal, p. ej. "PARRA,")
   const palabras = runs => {
