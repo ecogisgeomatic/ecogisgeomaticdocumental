@@ -119,6 +119,25 @@ button.kpi:hover { transform: translateY(-1px); }
 @media print { .toasts { display: none; } }
 @media (prefers-reduced-motion: reduce) { .page, .panel, .modal, .dlg, .vacio-pro, .toast { animation: none; } .eco-spin { animation-duration: 1.6s; } .sk { animation: none; } }
 `
+const TEMA_MENU = 'marino'
+const TEMAS_MENU = {
+  marino: { bg: 'linear-gradient(180deg, #121d57 0%, #0d1540 100%)', borde: 'rgba(255,255,255,.09)', texto: '#dde3fa', item: '#c9d1f2', icono: '#8e9bd6', titulo: '#8d99d0', hover: 'rgba(255,255,255,.07)', hoverTx: '#fff', on: 'rgba(255,255,255,.13)', onTx: '#fff', acento: '#00cdff', badge: '#00cdff', badgeTx: '#06133d', logo: 'brightness(0) invert(1)' },
+  verde: { bg: 'linear-gradient(180deg, #34463f 0%, #26332f 100%)', borde: 'rgba(255,255,255,.09)', texto: '#e1e9e7', item: '#cbd8d5', icono: '#93a8a3', titulo: '#93a8a3', hover: 'rgba(255,255,255,.07)', hoverTx: '#fff', on: 'rgba(255,255,255,.13)', onTx: '#fff', acento: '#00cdff', badge: '#00cdff', badgeTx: '#0b2a33', logo: 'brightness(0) invert(1)' },
+  claro: { bg: '#ffffff', borde: '#e2e6e5', texto: '#2c3836', item: '#3b4a47', icono: '#6f7f7b', titulo: '#8a9794', hover: '#f2f5f5', hoverTx: '#141b1a', on: 'rgba(35,56,216,.09)', onTx: '#2338d8', acento: '#2338d8', badge: '#2338d8', badgeTx: '#fff', logo: 'none' }
+}
+const cssMenu = t => `
+.sidenav { background: ${t.bg}; border-right-color: ${t.borde}; color: ${t.texto}; }
+.sidenav .sn-logo, .sidenav .sn-pie { border-color: ${t.borde}; }
+.sidenav .sn-logo img { filter: ${t.logo}; opacity: 1; }
+.sidenav .sn-t, .sidenav .sn-pie { color: ${t.titulo}; }
+.sidenav .sn-i { color: ${t.item}; }
+.sidenav .sn-i svg { color: ${t.icono}; }
+.sidenav .sn-i:hover { background: ${t.hover}; color: ${t.hoverTx}; }
+.sidenav .sn-i:hover svg { color: ${t.hoverTx}; }
+.sidenav .sn-i.on { background: ${t.on}; color: ${t.onTx}; box-shadow: inset 3px 0 0 ${t.acento}; }
+.sidenav .sn-i.on svg { color: ${t.onTx}; }
+.sidenav .sn-b { background: ${t.badge}; color: ${t.badgeTx}; }
+`
 const EstilosEco = () => {
   useEffect(() => {
     if (document.querySelector('link[href*="fonts.googleapis.com"]')) return
@@ -126,7 +145,7 @@ const EstilosEco = () => {
     add('preconnect', 'https://fonts.googleapis.com'); add('preconnect', 'https://fonts.gstatic.com', true)
     add('stylesheet', 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap')
   }, [])
-  return <style>{ESTILOS_ECO}</style>
+  return <style>{ESTILOS_ECO + cssMenu(TEMAS_MENU[TEMA_MENU] || TEMAS_MENU.marino)}</style>
 }
 const Cargando = ({ texto = 'Cargando…', pantalla }) => <div className={pantalla ? 'cargando-pantalla' : 'cargando-inline'} role="status" aria-live="polite"><span className="eco-spin" /><span>{texto}</span></div>
 
