@@ -119,10 +119,13 @@ button.kpi:hover { transform: translateY(-1px); }
 @media print { .toasts { display: none; } }
 @media (prefers-reduced-motion: reduce) { .page, .panel, .modal, .dlg, .vacio-pro, .toast { animation: none; } .eco-spin { animation-duration: 1.6s; } .sk { animation: none; } }
 `
-const TEMA_MENU = 'marino'
+const TEMA_MENU = 'perla'
 const TEMAS_MENU = {
   marino: { bg: 'linear-gradient(180deg, #121d57 0%, #0d1540 100%)', borde: 'rgba(255,255,255,.09)', texto: '#dde3fa', item: '#c9d1f2', icono: '#8e9bd6', titulo: '#8d99d0', hover: 'rgba(255,255,255,.07)', hoverTx: '#fff', on: 'rgba(255,255,255,.13)', onTx: '#fff', acento: '#00cdff', badge: '#00cdff', badgeTx: '#06133d', logo: 'brightness(0) invert(1)' },
-  verde: { bg: 'linear-gradient(180deg, #34463f 0%, #26332f 100%)', borde: 'rgba(255,255,255,.09)', texto: '#e1e9e7', item: '#cbd8d5', icono: '#93a8a3', titulo: '#93a8a3', hover: 'rgba(255,255,255,.07)', hoverTx: '#fff', on: 'rgba(255,255,255,.13)', onTx: '#fff', acento: '#00cdff', badge: '#00cdff', badgeTx: '#0b2a33', logo: 'brightness(0) invert(1)' },
+  bosque: { bg: 'linear-gradient(180deg, #3d524e 0%, #2e403c 100%)', borde: 'rgba(255,255,255,.10)', texto: '#e4ecea', item: '#d0dcd9', icono: '#9db4af', titulo: '#9db4af', hover: 'rgba(255,255,255,.08)', hoverTx: '#fff', on: 'rgba(255,255,255,.15)', onTx: '#fff', acento: '#00cdff', badge: '#00cdff', badgeTx: '#0b2a33', logo: 'brightness(0) invert(1)' },
+  petroleo: { bg: 'linear-gradient(180deg, #0f4150 0%, #0a2f3b 100%)', borde: 'rgba(255,255,255,.10)', texto: '#dcecef', item: '#c3dade', icono: '#86b3bc', titulo: '#86b3bc', hover: 'rgba(255,255,255,.07)', hoverTx: '#fff', on: 'rgba(255,255,255,.13)', onTx: '#fff', acento: '#00cdff', badge: '#00cdff', badgeTx: '#052a33', logo: 'brightness(0) invert(1)' },
+  grafito: { bg: 'linear-gradient(180deg, #343e4b 0%, #272f39 100%)', borde: 'rgba(255,255,255,.09)', texto: '#e0e5ec', item: '#cbd2dc', icono: '#93a0b1', titulo: '#93a0b1', hover: 'rgba(255,255,255,.07)', hoverTx: '#fff', on: 'rgba(255,255,255,.13)', onTx: '#fff', acento: '#00cdff', badge: '#00cdff', badgeTx: '#0a1d2b', logo: 'brightness(0) invert(1)' },
+  perla: { bg: '#eef1f1', borde: '#dbe1e0', texto: '#2c3836', item: '#3b4a47', icono: '#6f7f7b', titulo: '#8a9794', hover: 'rgba(20,27,26,.05)', hoverTx: '#141b1a', on: '#ffffff', onTx: '#2338d8', acento: '#2338d8', badge: '#2338d8', badgeTx: '#fff', logo: 'none' },
   claro: { bg: '#ffffff', borde: '#e2e6e5', texto: '#2c3836', item: '#3b4a47', icono: '#6f7f7b', titulo: '#8a9794', hover: '#f2f5f5', hoverTx: '#141b1a', on: 'rgba(35,56,216,.09)', onTx: '#2338d8', acento: '#2338d8', badge: '#2338d8', badgeTx: '#fff', logo: 'none' }
 }
 const cssMenu = t => `
@@ -145,7 +148,7 @@ const EstilosEco = () => {
     add('preconnect', 'https://fonts.googleapis.com'); add('preconnect', 'https://fonts.gstatic.com', true)
     add('stylesheet', 'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap')
   }, [])
-  return <style>{ESTILOS_ECO + cssMenu(TEMAS_MENU[TEMA_MENU] || TEMAS_MENU.marino)}</style>
+  return <style>{ESTILOS_ECO + cssMenu(TEMAS_MENU[TEMA_MENU] || TEMAS_MENU.bosque)}</style>
 }
 const Cargando = ({ texto = 'Cargando…', pantalla }) => <div className={pantalla ? 'cargando-pantalla' : 'cargando-inline'} role="status" aria-live="polite"><span className="eco-spin" /><span>{texto}</span></div>
 
