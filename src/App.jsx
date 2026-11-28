@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import logo from './logo.svg'
+import { EMPRESA, TIPOS_DOC, MODALIDADES as MODALIDADES_VINC, DEDICACIONES, PLANTILLAS_FUNCIONES, armarSnapshot, matrizQR, generarCertificadoPdf, nombreArchivoCertificado, miles } from './certificadoPdf.js'
 
 const APP = 'Portal corporativo'
 let ACTOR = null
@@ -8,7 +9,7 @@ const registrar = (accion, detalle) => { const tm = TOAST_ACCION[accion]; if (tm
 const SUB_PROYECTO = ['01_Contrato-y-Propuesta', '02_Planeacion', '03_Captura-de-Campo', '04_Procesamiento-y-Analisis', '05_Control-de-Calidad', '06_Entregables', '07_Cierre-y-Evaluacion']
 
 const NAVH = { max: 0, ultimo: null }
-const TOAST_ACCION = { 'Subió': 'Archivo subido', 'Subió nueva versión': 'Nueva versión subida', 'Subió carpeta': 'Carpeta subida', 'Solicitó revisión/aprobación': 'Solicitud enviada', 'Solicitó firmas': 'Solicitud de firma enviada', 'Restauró': 'Elemento restaurado', 'Reservó equipo': 'Reserva registrada', 'Registró evento': 'Evento registrado', 'Registró en hoja de vida': 'Registro guardado', 'Gestionó PQRS': 'PQRS actualizada', 'Generó acta de entrega': 'Acta de entrega generada', 'Generó PDF firmado': 'PDF firmado generado', 'Firmó electrónicamente': 'Documento firmado', 'Exportó listado maestro': 'Listado maestro exportado', 'Exportó el banco de hojas de vida': 'Excel generado', 'Envió reporte de campo': 'Reporte de campo enviado', 'Envió a la papelera': 'Enviado a la papelera', 'Eliminó definitivamente': 'Eliminado definitivamente', 'Eliminó candidato': 'Candidato eliminado', 'Descargó respaldo': 'Respaldo descargado', 'Descargó carpeta en ZIP': 'ZIP descargado', 'Activó la verificación en dos pasos': 'Verificación en dos pasos activada', 'Desactivó la verificación en dos pasos': 'Verificación en dos pasos desactivada', 'Creó proyecto': 'Proyecto creado', 'Creó proyecto desde oportunidad': 'Proyecto creado', 'Creó enlace para compartir': 'Enlace creado', 'Creó encuesta': 'Encuesta creada', 'Canceló solicitud de firma': 'Solicitud cancelada', 'Cambió tarea': 'Tarea actualizada', 'Agregó hoja de vida': 'Hoja de vida guardada', 'Actualizó proyecto': 'Proyecto actualizado', 'Actualizó propiedades': 'Propiedades actualizadas', 'Actualizó habilitante': 'Habilitante actualizado', 'Actualizó candidato': 'Candidato actualizado', 'Aprobó': 'Documento aprobado', 'Rechazó': 'Documento rechazado' }
+const TOAST_ACCION = { 'Emitió certificado laboral': 'Certificado generado', 'Firmó certificado laboral': 'Certificado firmado', 'Anuló certificado laboral': 'Certificado anulado', 'Solicitó certificado laboral': 'Solicitud enviada', 'Registró vinculación': 'Vinculación guardada', 'Subió': 'Archivo subido', 'Subió nueva versión': 'Nueva versión subida', 'Subió carpeta': 'Carpeta subida', 'Solicitó revisión/aprobación': 'Solicitud enviada', 'Solicitó firmas': 'Solicitud de firma enviada', 'Restauró': 'Elemento restaurado', 'Reservó equipo': 'Reserva registrada', 'Registró evento': 'Evento registrado', 'Registró en hoja de vida': 'Registro guardado', 'Gestionó PQRS': 'PQRS actualizada', 'Generó acta de entrega': 'Acta de entrega generada', 'Generó PDF firmado': 'PDF firmado generado', 'Firmó electrónicamente': 'Documento firmado', 'Exportó listado maestro': 'Listado maestro exportado', 'Exportó el banco de hojas de vida': 'Excel generado', 'Envió reporte de campo': 'Reporte de campo enviado', 'Envió a la papelera': 'Enviado a la papelera', 'Eliminó definitivamente': 'Eliminado definitivamente', 'Eliminó candidato': 'Candidato eliminado', 'Descargó respaldo': 'Respaldo descargado', 'Descargó carpeta en ZIP': 'ZIP descargado', 'Activó la verificación en dos pasos': 'Verificación en dos pasos activada', 'Desactivó la verificación en dos pasos': 'Verificación en dos pasos desactivada', 'Creó proyecto': 'Proyecto creado', 'Creó proyecto desde oportunidad': 'Proyecto creado', 'Creó enlace para compartir': 'Enlace creado', 'Creó encuesta': 'Encuesta creada', 'Canceló solicitud de firma': 'Solicitud cancelada', 'Cambió tarea': 'Tarea actualizada', 'Agregó hoja de vida': 'Hoja de vida guardada', 'Actualizó proyecto': 'Proyecto actualizado', 'Actualizó propiedades': 'Propiedades actualizadas', 'Actualizó habilitante': 'Habilitante actualizado', 'Actualizó candidato': 'Candidato actualizado', 'Aprobó': 'Documento aprobado', 'Rechazó': 'Documento rechazado' }
 
 let emitirToast = null
 const toast = { ok: (t, d) => emitirToast?.({ tipo: 'ok', t, d }), error: (t, d) => emitirToast?.({ tipo: 'error', t, d }), info: (t, d) => emitirToast?.({ tipo: 'info', t, d }) }
@@ -456,13 +457,13 @@ const generarActa = async (p, perfil) => {
 const FileIcon = ({ n }) => <div className="fi" style={{ background: COL[ext(n)] || '#546e7a' }}>{ext(n).slice(0, 4) || 'file'}</div>
 const FolderIcon = ({ c }) => <svg width="46" height="46" viewBox="0 0 24 24" fill={c || '#374845'}><path d="M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8l-2-2z" /></svg>
 const Logo = ({ h = 40, sub = true }) => <div className="logo"><img src={logo} alt="Ecogis Geomatic SAS" height={h} />{sub && <span className="appn">Gerencia</span>}</div>
-const ICONOS = { home: 'M3 11l9-8 9 8M5 10v10h14V10', folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', briefcase: 'M3 8h18v11H3zM9 8V5h6v3', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', chat: 'M4 5h16v11H9l-5 4z', gps: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', okc: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6', pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.5 3-6 7-6s7 2.5 7 6M17 5a3 3 0 0 1 0 6M18 14c2.5.5 4 2.5 4 6', download: 'M12 4v11M7 11l5 5 5-5M4 20h16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', menu: 'M4 6h16M4 12h16M4 18h16', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', cv: 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6', back: 'M15 6l-6 6 6 6', x: 'M6 6l12 12M18 6L6 18', check: 'M5 13l4 4L19 7', alert: 'M12 4l9 16H3zM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01', inbox: 'M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5' }
+const ICONOS = { cert: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h4', home: 'M3 11l9-8 9 8M5 10v10h14V10', folder: 'M3 6a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', star: 'M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z', trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13', target: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z', shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z', briefcase: 'M3 8h18v11H3zM9 8V5h6v3', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01', pin: 'M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z', chat: 'M4 5h16v11H9l-5 4z', gps: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z', okc: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM8 12l3 3 5-6', pen: 'M4 20l4-1 11-11-3-3L5 16zM14 6l3 3', link: 'M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1', chart: 'M4 20V4M4 20h16M8 16v-4M12 16V8M16 16v-6', clock: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7v5l3 2', users: 'M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM2 20c0-3.5 3-6 7-6s7 2.5 7 6M17 5a3 3 0 0 1 0 6M18 14c2.5.5 4 2.5 4 6', download: 'M12 4v11M7 11l5 5 5-5M4 20h16', search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4', menu: 'M4 6h16M4 12h16M4 18h16', lock: 'M6 11h12v9H6zM9 11V8a3 3 0 0 1 6 0v3', cal: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', cv: 'M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6', back: 'M15 6l-6 6 6 6', x: 'M6 6l12 12M18 6L6 18', check: 'M5 13l4 4L19 7', alert: 'M12 4l9 16H3zM12 10v4M12 17h.01', info: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 11v5M12 8h.01', inbox: 'M4 13l2-8h12l2 8M4 13v6h16v-6M4 13h5l1 2h4l1-2h5' }
 const Ico = ({ n, size = 18 }) => <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={ICONOS[n]} /></svg>
 const NAV = [
   { t: null, items: [['inicio', 'Inicio', 'home'], ['cal', 'Calendario', 'cal']] },
   { t: 'Documentos', items: [['docs', 'Archivos', 'folder'], ['fav', 'Destacados', 'star'], ['trash', 'Papelera', 'trash']] },
   { t: 'Misional', items: [['opor', 'Oportunidades', 'target'], ['hab', 'Documentos habilitantes', 'shield'], ['proy', 'Proyectos', 'briefcase'], ['tareas', 'Tareas y cronograma', 'list'], ['campo', 'Reportes de campo', 'pin'], ['pqrs', 'PQRS', 'chat', true]] },
-  { t: 'Apoyo', items: [['equipos', 'Equipos y reservas', 'gps'], ['apr', 'Aprobaciones', 'okc'], ['firmas', 'Firmas electrónicas', 'pen'], ['hv', 'Banco de hojas de vida', 'cv', 'th'], ['links', 'Accesos rápidos', 'link']] },
+  { t: 'Apoyo', items: [['equipos', 'Equipos y reservas', 'gps'], ['apr', 'Aprobaciones', 'okc'], ['firmas', 'Firmas electrónicas', 'pen'], ['cert', 'Certificados laborales', 'cert'], ['hv', 'Banco de hojas de vida', 'cv', 'th'], ['links', 'Accesos rápidos', 'link']] },
   { t: 'Evaluación', items: [['ind', 'Indicadores', 'chart'], ['log', 'Actividad', 'clock', true]] },
   { t: 'Administración', admin: true, items: [['users', 'Usuarios y áreas', 'users'], ['resp', 'Respaldo', 'download']] }
 ]
@@ -2213,24 +2214,27 @@ function AccesoUsuario({ u, onClose, onChange }) {
 }
 
 function Usuarios({ perfil }) {
-  const [users, setUsers] = useState([]), [ms, setMs] = useState([]), [gs, setGs] = useState([]), [sel, setSel] = useState(null)
+  const [users, setUsers] = useState([]), [ms, setMs] = useState([]), [gs, setGs] = useState([]), [sel, setSel] = useState(null), [vs, setVs] = useState([]), [fv, setFv] = useState(null)
   const cargar = useCallback(async () => {
     const { data } = await supabase.from('profiles').select('*').order('created_at'); setUsers(data || [])
     const { data: m } = await supabase.from('grupo_miembros').select('*'); setMs(m || [])
     const { data: g } = await supabase.from('grupos').select('*').order('nombre'); setGs(g || [])
+    const { data: v } = await supabase.from('vinculaciones').select('*').order('fecha_inicio', { ascending: false }); setVs(v || [])
   }, [])
   useEffect(() => { cargar() }, [cargar])
   const cambiar = async (id, c) => { await supabase.from('profiles').update(c).eq('id', id); cargar() }
   return (
     <div className="panel solo"><div className="head"><div><h2>Usuarios y áreas</h2><p className="muted">Quienes se registran quedan inactivos hasta que los actives. El acceso a carpetas se da por área o directamente.</p></div></div>
-      <div className="tabla-w"><table><thead><tr><th>Persona</th><th>Rol</th><th>Áreas</th><th>Acceso</th><th /></tr></thead>
+      <div className="tabla-w"><table><thead><tr><th>Persona</th><th>Rol</th><th>Áreas</th><th>Vinculación</th><th>Acceso</th><th /></tr></thead>
         <tbody>{users.map(u => <tr key={u.id}>
           <td><div style={{ display: 'flex', gap: 10, alignItems: 'center' }}><Avatar u={u} size={34} /><div>{u.nombre || '—'}<small>{u.email}</small></div></div></td>
           <td><select disabled={u.id === perfil.id} value={u.rol} onChange={e => cambiar(u.id, { rol: e.target.value })}><option value="miembro">Miembro</option><option value="admin">Administrador</option></select></td>
           <td>{u.rol === 'admin' ? <span className="muted">Todas</span> : ms.filter(m => m.user_id === u.id).map(m => gs.find(g => g.id === m.grupo_id)?.nombre).filter(Boolean).join(', ') || <span className="muted">Sin área</span>}</td>
+          <td>{(() => { const v = vs.find(x => x.user_id === u.id && !x.fecha_fin) || vs.find(x => x.user_id === u.id); return <button className={'chip ' + (v ? 'si' : 'no')} onClick={() => setFv(v || { user_id: u.id, nombre: u.nombre || '' })}>{v ? `${ETQ_VINC[v.tipo_vinculacion]}${v.fecha_fin ? ' (terminada)' : ''}` : 'Sin registrar · agregar'}</button> })()}</td>
           <td><button className={'chip ' + (u.activo ? 'si' : 'no')} disabled={u.id === perfil.id} onClick={() => cambiar(u.id, { activo: !u.activo })}>{u.activo ? 'Activo' : 'Inactivo · activar'}</button></td>
           <td><button className="btn ghost" onClick={() => setSel(u)}>Áreas y carpetas</button></td></tr>)}</tbody></table></div>
       <Grupos />{sel && <AccesoUsuario u={sel} onClose={() => setSel(null)} onChange={cargar} />}
+      {fv && <FormVinculacion v={fv} usuarios={users.filter(x => x.activo).map(x => ({ id: x.id, nombre: x.nombre, email: x.email }))} onClose={() => setFv(null)} onChange={cargar} />}
     </div>
   )
 }
@@ -2292,8 +2296,383 @@ function Accesos({ perfil }) {
   )
 }
 
+// ================= CERTIFICADOS LABORALES (migración 13) =================
+const PDFLIB_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js'
+const ETQ_CERT = { solicitado: 'Solicitado', borrador: 'Borrador', pendiente_firma: 'Pendiente de firma', firmado: 'Firmado', anulado: 'Anulado' }
+const clsCert = e => (e === 'firmado' ? '' : e === 'anulado' ? 'obsoleto' : e === 'pendiente_firma' || e === 'solicitado' ? 'revision' : 'borrador')
+const ETQ_VINC = { empleado: 'Empleado directo', contratista: 'Contratista' }
+const periodoV = v => `${fecha(v.fecha_inicio + 'T12:00:00')} → ${v.fecha_fin ? fecha(v.fecha_fin + 'T12:00:00') : 'vigente'}`
+const soloDigitos = x => String(x || '').replace(/\D/g, '')
+let logoCertCache = null
+const logoParaPdf = async () => {
+  if (logoCertCache) return logoCertCache
+  try {
+    const txt = await (await fetch(logo)).text(), vb = txt.match(/viewBox\s*=\s*["']([^"']+)["']/i)
+    let asp = 3.2
+    if (vb) { const p = vb[1].trim().split(/[\s,]+/).map(Number); if (p[2] > 0 && p[3] > 0) asp = p[2] / p[3] }
+    const cw = 900, ch = Math.round(cw / asp), img = new Image()
+    img.width = cw; img.height = ch; img.src = logo
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = no })
+    const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; cv.getContext('2d').drawImage(img, 0, 0, cw, ch)
+    const blob = await new Promise(ok => cv.toBlob(ok, 'image/png'))
+    logoCertCache = { bytes: new Uint8Array(await blob.arrayBuffer()), asp }; return logoCertCache
+  } catch { return null }
+}
+const armarCertPdf = async ({ snap, c, firmaPng, firmadoEn, vistaPrevia }) => {
+  await cargarLib(PDFLIB_URL, 'PDFLib')
+  const lg = await logoParaPdf(), url = `${window.location.origin}/?verificar=${c?.codigo || ''}`
+  const qr = c?.codigo ? await matrizQR(url) : null
+  return generarCertificadoPdf({ PDFLib: window.PDFLib, snap, consecutivo: c?.consecutivo || 'VISTA-PREVIA', codigo: c?.codigo, urlVerificacion: url, logoPng: lg?.bytes, logoAsp: lg?.asp, firmaPng, firmadoEn, qr, vistaPrevia })
+}
+const subirCertPdf = async (c, bytes, sufijo) => {
+  const path = `certificados/${c.id}/${c.consecutivo}_${sufijo}_${Date.now()}.pdf`
+  const up = await supabase.storage.from('documentos').upload(path, new Blob([bytes], { type: 'application/pdf' }), { contentType: 'application/pdf' })
+  if (up.error) throw up.error; return path
+}
+const descargarBytes = (bytes, nombre) => {
+  const u = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), a = document.createElement('a')
+  a.href = u; a.download = nombre; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000)
+}
+const bajarCert = async (c, firmado) => {
+  const path = firmado ? c.path_firmado : c.path_pdf, u = await signed(path, nombreArchivoCertificado(c.snapshot, c.consecutivo, firmado))
+  if (u) window.open(u, '_blank'); else toast.error('No se pudo abrir el archivo')
+}
+
+function VisorCert({ titulo, bytes, path, onClose, children }) {
+  const [u, setU] = useState(null)
+  useEffect(() => {
+    let x = null
+    if (bytes) { x = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })); setU(x) } else if (path) signed(path).then(setU)
+    return () => { if (x) URL.revokeObjectURL(x) }
+  }, [bytes, path])
+  return (
+    <div className="modal" style={{ zIndex: 90 }} onClick={onClose}><div className="pv" onClick={e => e.stopPropagation()}>
+      <div className="pvh"><b>{titulo}</b><span>{children} <button className="btn ghost" onClick={onClose}>Cerrar</button></span></div>
+      <div className="pvb">{u ? <iframe src={u} title={titulo} /> : <Cargando texto="Abriendo certificado…" />}</div>
+    </div></div>
+  )
+}
+
+function FormVinculacion({ v, usuarios = [], onClose, onChange }) {
+  const [f, setF] = useState({
+    user_id: v?.user_id || '', nombre: v?.nombre || '', genero: v?.genero || 'M', tipo_documento: v?.tipo_documento || 'CC', documento: v?.documento || '',
+    tipo_vinculacion: v?.tipo_vinculacion || 'empleado', cargo: v?.cargo || '', modalidad: v?.modalidad || '', numero_contrato: v?.numero_contrato || '', objeto: v?.objeto || '',
+    fecha_inicio: v?.fecha_inicio || '', fecha_fin: v?.fecha_fin || '', dedicacion: v?.dedicacion || 'tiempo completo', valor_mensual: v?.valor_mensual ?? '', funciones: (v?.funciones || []).join('\n')
+  })
+  const [msg, setMsg] = useState(''), [gu, setGu] = useState(false)
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  const elegirUsuario = id => { const u = usuarios.find(x => x.id === id); setF({ ...f, user_id: id, nombre: f.nombre || u?.nombre || '' }) }
+  const cambiarTipo = t => setF({ ...f, tipo_vinculacion: t, modalidad: MODALIDADES_VINC[t].includes(f.modalidad) ? f.modalidad : '' })
+  const guardar = async () => {
+    if (!f.nombre.trim() || !f.documento.trim() || !f.cargo.trim() || !f.fecha_inicio) return setMsg('Completa nombre, documento, cargo y fecha de inicio.')
+    if (f.fecha_fin && f.fecha_fin < f.fecha_inicio) return setMsg('La fecha de terminación no puede ser anterior al inicio.')
+    setGu(true); setMsg('')
+    const d = {
+      user_id: f.user_id || null, nombre: f.nombre.trim(), genero: f.genero, tipo_documento: f.tipo_documento, documento: f.documento.trim(), tipo_vinculacion: f.tipo_vinculacion,
+      cargo: f.cargo.trim(), modalidad: f.modalidad || null, numero_contrato: f.numero_contrato.trim() || null, objeto: f.objeto.trim() || null, fecha_inicio: f.fecha_inicio, fecha_fin: f.fecha_fin || null,
+      dedicacion: f.dedicacion, valor_mensual: f.valor_mensual === '' ? null : Number(soloDigitos(f.valor_mensual)), funciones: f.funciones.split('\n').map(x => x.trim()).filter(Boolean), updated_at: new Date().toISOString()
+    }
+    const { error } = v?.id ? await supabase.from('vinculaciones').update(d).eq('id', v.id) : await supabase.from('vinculaciones').insert({ ...d, created_by: ACTOR?.id })
+    if (error) { setGu(false); return setMsg(error.message) }
+    registrar('Registró vinculación', f.nombre); onChange(); onClose()
+  }
+  const borrar = async () => {
+    if (!(await dlg.confirmar({ titulo: 'Eliminar vinculación', mensaje: 'Solo se puede eliminar si no tiene certificados emitidos.', confirmarTexto: 'Eliminar', peligro: true, icono: 'trash' }))) return
+    const { error } = await supabase.from('vinculaciones').delete().eq('id', v.id)
+    if (error) return setMsg(/foreign key|violates/i.test(error.message) ? 'Tiene certificados emitidos; no se puede eliminar. Pon la fecha de terminación.' : error.message)
+    onChange(); onClose()
+  }
+  const emp = f.tipo_vinculacion === 'empleado'
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" style={{ width: 'min(720px,100%)' }} onClick={e => e.stopPropagation()}>
+      <h3>{v?.id ? 'Editar vinculación' : 'Nueva vinculación'}</h3>
+      <p className="muted">Registra cómo está vinculada la persona con Ecogis. De aquí salen los datos de sus certificados.</p>
+      <div className="seg" style={{ width: 'fit-content', margin: '10px 0' }}>{['empleado', 'contratista'].map(t => <button key={t} className={f.tipo_vinculacion === t ? 'on' : ''} onClick={() => cambiarTipo(t)}>{ETQ_VINC[t]}</button>)}</div>
+      <div className="frm">
+        <label className="et2">Persona con cuenta en la página (opcional)<select value={f.user_id} onChange={e => elegirUsuario(e.target.value)}><option value="">Sin cuenta / persona externa</option>{usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select></label>
+        <label className="et2">Nombre completo (como saldrá en el certificado)<input value={f.nombre} onChange={set('nombre')} /></label>
+        <label>Género<select value={f.genero} onChange={set('genero')}><option value="M">Masculino (el señor)</option><option value="F">Femenino (la señora)</option></select></label>
+        <label>Tipo de documento<select value={f.tipo_documento} onChange={set('tipo_documento')}>{Object.keys(TIPOS_DOC).map(k => <option key={k} value={k}>{TIPOS_DOC[k]}</option>)}</select></label>
+        <label>Número de documento<input inputMode="numeric" value={f.documento} onChange={set('documento')} /></label>
+        <label>{emp ? 'Cargo' : 'Rol o perfil'}<input value={f.cargo} onChange={set('cargo')} placeholder={emp ? 'ej. Técnico topógrafo' : 'ej. Profesional SIG'} /></label>
+        <label>{emp ? 'Tipo de contrato de trabajo' : 'Tipo de contrato'}<select value={f.modalidad} onChange={set('modalidad')}><option value="">—</option>{MODALIDADES_VINC[f.tipo_vinculacion].map(m => <option key={m}>{m}</option>)}</select></label>
+        {!emp && <label>Número de contrato<input value={f.numero_contrato} onChange={set('numero_contrato')} placeholder="ej. PS-004-2026" /></label>}
+        <label>Fecha de inicio<input type="date" value={f.fecha_inicio} onChange={set('fecha_inicio')} /></label>
+        <label>Fecha de terminación (vacío = vigente)<input type="date" value={f.fecha_fin} onChange={set('fecha_fin')} /></label>
+        <label>Dedicación<select value={f.dedicacion} onChange={set('dedicacion')}>{DEDICACIONES.map(d => <option key={d}>{d}</option>)}</select></label>
+        <label>{emp ? 'Salario mensual' : 'Honorarios mensuales'} (opcional, no se imprime salvo que lo elijas)<input inputMode="numeric" value={f.valor_mensual} onChange={set('valor_mensual')} placeholder="COP" /></label>
+        {!emp && <label className="et2">Objeto del contrato<textarea rows={2} value={f.objeto} onChange={set('objeto')} /></label>}
+        <label className="et2">{emp ? 'Funciones' : 'Obligaciones y actividades'} (una por línea; también se pueden ajustar al emitir cada certificado)<textarea rows={5} value={f.funciones} onChange={set('funciones')} /></label>
+      </div>
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact">{v?.id && <button className="chip no" onClick={borrar}>Eliminar</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={gu} onClick={guardar}>{gu ? 'Guardando…' : 'Guardar'}</button></div>
+    </div></div>
+  )
+}
+
+function EmitirCert({ vincs, v0, sol, firmantes, onClose, onListo }) {
+  const [vid, setVid] = useState(v0?.id || sol?.vinculacion_id || vincs[0]?.id || ''), [f, setF] = useState(null), [msg, setMsg] = useState(''), [env, setEnv] = useState(false), [prev, setPrev] = useState(null)
+  const v = vincs.find(x => x.id === vid)
+  useEffect(() => {
+    if (!v) return setF(null)
+    setF({ cargo: v.cargo, modalidad: v.modalidad || '', numero_contrato: v.numero_contrato || '', objeto: v.objeto || '', dedicacion: v.dedicacion, funciones: (v.funciones || []).join('\n'), intro_funciones: '', sin_relacion_laboral: v.tipo_vinculacion === 'contratista', destinatario: '', incluye_valor: false, firmante_id: '' })
+  }, [vid])
+  const validos = v ? firmantes.filter(x => x.activo && !(x.user_id && x.user_id === v.user_id) && soloDigitos(x.documento) !== soloDigitos(v.documento)) : []
+  const fir = f && (validos.find(x => x.id === f.firmante_id) || validos[0])
+  const snap = v && f && fir ? armarSnapshot(v, { ...f, funciones: f.funciones.split('\n') }, fir) : null
+  const set = k => e => setF({ ...f, [k]: e.target.type === 'checkbox' ? e.target.checked : e.target.value })
+  const plantilla = k => { const p = PLANTILLAS_FUNCIONES[k]; if (p) setF({ ...f, funciones: p.items.join('\n'), intro_funciones: p.intro }) }
+  const revisar = () => { if (!snap) { setMsg(!fir ? 'No hay un firmante autorizado distinto de la persona certificada. Agrégalo en la pestaña Firmantes.' : 'Completa los datos.'); return false } if (!snap.funciones.length) { setMsg('Agrega al menos una función u obligación.'); return false } setMsg(''); return true }
+  const vista = async () => { if (!revisar()) return; try { setPrev(await armarCertPdf({ snap, vistaPrevia: true })) } catch (e) { setMsg('No se pudo generar la vista previa: ' + (e.message || e)) } }
+  const emitir = async () => {
+    if (!revisar()) return
+    setEnv(true)
+    try {
+      const { data, error } = await supabase.rpc('emitir_certificado', { p_id: sol?.id || null, p_vinculacion: v.id, p_snapshot: snap, p_destinatario: f.destinatario, p_incluye_valor: f.incluye_valor, p_firmante: fir.id })
+      if (error) throw error
+      const c = Array.isArray(data) ? data[0] : data
+      const bytes = await armarCertPdf({ snap: c.snapshot, c }), path = await subirCertPdf(c, bytes, 'para-firma')
+      const { data: d2, error: e2 } = await supabase.rpc('registrar_pdf_certificado', { p_id: c.id, p_tipo: 'borrador', p_path: path, p_tamano: bytes.length, p_hash: null, p_ua: navigator.userAgent })
+      if (e2) throw e2
+      registrar('Emitió certificado laboral', c.consecutivo); onListo(Array.isArray(d2) ? d2[0] : d2, bytes)
+    } catch (e) { setMsg(e.message || String(e)); setEnv(false) }
+  }
+  const emp = v?.tipo_vinculacion === 'empleado'
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={e => e.stopPropagation()}>
+      <h3>{emp === false ? 'Certificación contractual' : 'Certificado laboral'}</h3>
+      {sol?.nota && <p className="msg ok">Solicitud: {sol.nota}</p>}
+      {!vincs.length ? <Vacio ic="users" t="Aún no hay vinculaciones" d="Primero registra a la persona en la pestaña Personal." /> : <>
+        <label className="et">Persona<select value={vid} disabled={!!sol} onChange={e => setVid(e.target.value)}>{vincs.map(x => <option key={x.id} value={x.id}>{x.nombre} · {ETQ_VINC[x.tipo_vinculacion]} · {x.cargo}{x.fecha_fin ? ' (terminada)' : ''}</option>)}</select></label>
+        {f && v && <>
+          <div className="frm">
+            <label>{emp ? 'Cargo' : 'Rol o perfil'}<input value={f.cargo} onChange={set('cargo')} /></label>
+            <label>Dedicación<select value={f.dedicacion} onChange={set('dedicacion')}>{DEDICACIONES.map(d => <option key={d}>{d}</option>)}</select></label>
+            {!emp && <label>Número de contrato<input value={f.numero_contrato} onChange={set('numero_contrato')} /></label>}
+            <label>Dirigido a (opcional)<input value={f.destinatario} onChange={set('destinatario')} placeholder="vacío = para los fines que estime pertinentes" /></label>
+            {!emp && <label className="et2">Objeto del contrato (opcional)<textarea rows={2} value={f.objeto} onChange={set('objeto')} /></label>}
+            <label className="et2">Plantilla de funciones<select value="" onChange={e => plantilla(e.target.value)}><option value="">Elegir una plantilla (reemplaza la lista)…</option>{Object.keys(PLANTILLAS_FUNCIONES).map(k => <option key={k}>{k}</option>)}</select></label>
+            <label className="et2">{emp ? 'Funciones' : 'Obligaciones y actividades'} (una por línea)<textarea rows={6} value={f.funciones} onChange={set('funciones')} /></label>
+            <label className="et2">Encabezado de la lista (opcional, ej. «funciones directivas y actividades técnicas»)<input value={f.intro_funciones} onChange={set('intro_funciones')} /></label>
+            <label className="et2">Firma el certificado<select value={fir?.id || ''} onChange={set('firmante_id')}>{validos.map(x => <option key={x.id} value={x.id}>{x.nombre} · {x.cargo}{x.user_id ? '' : ' (firma fuera de la página)'}</option>)}</select></label>
+          </div>
+          {!emp && <label className="chk"><input type="checkbox" checked={f.sin_relacion_laboral} onChange={set('sin_relacion_laboral')} /> Incluir la aclaración de que la vinculación es contractual y no genera relación laboral</label>}
+          <label className="chk"><input type="checkbox" checked={f.incluye_valor} disabled={v.valor_mensual == null} onChange={set('incluye_valor')} /> Incluir {emp ? 'el salario mensual' : 'los honorarios mensuales'}{v.valor_mensual == null ? ' (no hay valor registrado)' : ` ($${miles(v.valor_mensual)})`}</label>
+          {!fir && <p className="msg">No hay un firmante autorizado distinto de la persona certificada. Agrégalo en la pestaña Firmantes.</p>}
+        </>}
+        {msg && <p className="msg">{msg}</p>}
+        <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn ghost" disabled={!snap} onClick={vista}>Vista previa</button><button className="btn" disabled={env || !snap} onClick={emitir}>{env ? 'Generando…' : 'Generar certificado'}</button></div>
+      </>}
+      {prev && <VisorCert titulo="Vista previa (no tiene validez)" bytes={prev} onClose={() => setPrev(null)} />}
+    </div></div>
+  )
+}
+
+function FirmarCert({ c, onClose, onListo }) {
+  const [guardada, setGuardada] = useState(undefined), [nueva, setNueva] = useState(''), [redibujar, setRedibujar] = useState(false), [guardarFirma, setGuardarFirma] = useState(true), [ok, setOk] = useState(false), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
+  useEffect(() => { supabase.rpc('mi_firma').then(({ data }) => setGuardada(data || null)) }, [])
+  const firmar = async () => {
+    const png = redibujar || !guardada ? nueva : guardada
+    if (!png) return setMsg('Dibuja tu firma en el recuadro.'); if (!ok) return setMsg('Debes aceptar la declaración para firmar.')
+    setEnv(true); setMsg('')
+    try {
+      const ahora = new Date(), bytes = await armarCertPdf({ snap: c.snapshot, c, firmaPng: png, firmadoEn: ahora }), path = await subirCertPdf(c, bytes, 'firmado')
+      const { data, error } = await supabase.rpc('registrar_pdf_certificado', { p_id: c.id, p_tipo: 'firmado_app', p_path: path, p_tamano: bytes.length, p_hash: await sha256(bytes), p_ua: navigator.userAgent })
+      if (error) throw error
+      if (guardarFirma && (redibujar || !guardada) && nueva) await supabase.rpc('guardar_mi_firma', { p_png: nueva })
+      registrar('Firmó certificado laboral', c.consecutivo); onListo(Array.isArray(data) ? data[0] : data, bytes)
+    } catch (e) { setMsg(e.message || String(e)); setEnv(false) }
+  }
+  return (
+    <div className="modal" style={{ zIndex: 90 }} onClick={onClose}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={e => e.stopPropagation()}>
+      <h3>Firmar {c.consecutivo}</h3>
+      <p className="muted">Revisa el certificado de {c.snapshot?.nombre}. Al firmar se estampa tu firma, la fecha y el código de verificación.</p>
+      {c.path_pdf && <PdfEmbebido path={c.path_pdf} />}
+      {guardada === undefined ? <Cargando texto="Cargando tu firma…" /> : <>
+        {guardada && !redibujar ? <div><b>Tu firma guardada</b><div><img src={guardada} alt="Tu firma" style={{ maxWidth: 260, border: '1px solid var(--line)', borderRadius: 8, padding: 6, background: '#fff' }} /></div><button className="chip no" onClick={() => setRedibujar(true)}>Dibujar otra</button></div>
+          : <div><b>Dibuja tu firma</b><Lienzo onData={setNueva} /><label className="chk"><input type="checkbox" checked={guardarFirma} onChange={e => setGuardarFirma(e.target.checked)} /> Guardarla para firmar más rápido la próxima vez</label></div>}
+        <label className="chk"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} /> Declaro que leí el certificado, que su contenido es correcto y que manifiesto mi voluntad de firmarlo por medios electrónicos. Autorizo el registro de fecha, hora y dirección IP como constancia.</label>
+      </>}
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={firmar}>{env ? 'Firmando…' : 'Firmar certificado'}</button></div>
+    </div></div>
+  )
+}
+function PdfEmbebido({ path }) { const [u, setU] = useState(null); useEffect(() => { signed(path).then(setU) }, [path]); return u ? <iframe src={u} title="Certificado" className="pdfv" /> : <Cargando texto="Cargando certificado…" /> }
+
+function SubirFirmado({ c, onClose, onListo }) {
+  const [arch, setArch] = useState(null), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
+  const subir = async () => {
+    if (!arch) return setMsg('Elige el PDF firmado.'); if (!/\.pdf$/i.test(arch.name)) return setMsg('Debe ser un archivo PDF.')
+    setEnv(true); setMsg('')
+    try {
+      const buf = await arch.arrayBuffer(), bytes = new Uint8Array(buf), path = await subirCertPdf(c, bytes, 'firmado-externo')
+      const { data, error } = await supabase.rpc('registrar_pdf_certificado', { p_id: c.id, p_tipo: 'firmado_externo', p_path: path, p_tamano: bytes.length, p_hash: await sha256(buf), p_ua: navigator.userAgent })
+      if (error) throw error
+      registrar('Firmó certificado laboral', c.consecutivo + ' (firma externa)'); onListo(Array.isArray(data) ? data[0] : data)
+    } catch (e) { setMsg(e.message || String(e)); setEnv(false) }
+  }
+  return (
+    <div className="modal" style={{ zIndex: 90 }} onClick={onClose}><div className="dlg dlg-sm" onClick={e => e.stopPropagation()}>
+      <h3>Subir certificado firmado</h3>
+      <p className="muted">Sube el PDF de {c.consecutivo} ya firmado a mano (escaneado) o con firma digital. Debe conservar el código de verificación impreso.</p>
+      <input type="file" accept="application/pdf" onChange={e => setArch(e.target.files[0])} />
+      {msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={subir}>{env ? 'Subiendo…' : 'Marcar como firmado'}</button></div>
+    </div></div>
+  )
+}
+
+function MiFirma({ onClose }) {
+  const [png, setPng] = useState(''), [msg, setMsg] = useState('')
+  const guardar = async () => { if (!png) return setMsg('Dibuja tu firma.'); const { error } = await supabase.rpc('guardar_mi_firma', { p_png: png }); if (error) return setMsg(error.message); toast.ok('Firma guardada'); onClose() }
+  return (
+    <div className="modal" onClick={onClose}><div className="dlg dlg-sm" onClick={e => e.stopPropagation()}>
+      <h3>Mi firma</h3><p className="muted">Se guarda cifrada en tu cuenta y solo se usa cuando tú firmas un certificado.</p>
+      <Lienzo onData={setPng} />{msg && <p className="msg">{msg}</p>}
+      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar firma</button></div>
+    </div></div>
+  )
+}
+
+function FirmantesCert({ firmantes, onChange }) {
+  const [us, setUs] = useState([]), [f, setF] = useState({ user_id: '', nombre: '', documento: '', cargo: '' }), [msg, setMsg] = useState('')
+  useEffect(() => { supabase.from('profiles').select('id,nombre,email').eq('activo', true).order('nombre').then(({ data }) => setUs(data || [])) }, [])
+  const set = k => e => setF({ ...f, [k]: e.target.value })
+  const elegir = id => { const u = us.find(x => x.id === id); setF({ ...f, user_id: id, nombre: u?.nombre || f.nombre }) }
+  const agregar = async () => {
+    if (!f.nombre.trim() || !f.documento.trim() || !f.cargo.trim()) return setMsg('Completa nombre, documento y cargo.')
+    const { error } = await supabase.from('certificados_firmantes').insert({ user_id: f.user_id || null, nombre: f.nombre.trim(), documento: f.documento.trim(), cargo: f.cargo.trim() })
+    if (error) return setMsg(/duplicate|unique/i.test(error.message) ? 'Esa persona ya es firmante.' : error.message)
+    setF({ user_id: '', nombre: '', documento: '', cargo: '' }); setMsg(''); onChange()
+  }
+  const alternar = async x => { await supabase.from('certificados_firmantes').update({ activo: !x.activo }).eq('id', x.id); onChange() }
+  const quitar = async x => { if (!(await dlg.confirmar({ titulo: 'Quitar firmante', mensaje: `¿Quitar a ${x.nombre}? Los certificados ya emitidos no cambian.`, confirmarTexto: 'Quitar', peligro: true, icono: 'pen' }))) return; const { error } = await supabase.from('certificados_firmantes').delete().eq('id', x.id); if (error) return toast.error('No se pudo quitar', 'Tiene certificados asociados: desactívalo.'); onChange() }
+  return (
+    <div>
+      <p className="muted">Quién puede firmar certificados. Quien tiene cuenta firma dentro de la página; quien no, recibe el PDF para firmarlo a mano o con firma digital. La persona certificada nunca puede firmar su propio certificado.</p>
+      <div className="tabla-w"><table><thead><tr><th>Firmante</th><th>Cargo</th><th>Firma</th><th>Estado</th><th /></tr></thead><tbody>
+        {firmantes.map(x => <tr key={x.id}><td>{x.nombre}<small>{x.documento}</small></td><td>{x.cargo}</td><td>{x.user_id ? (x.tiene_firma ? 'Guardada' : 'Pendiente de registrar') : 'Fuera de la página'}</td>
+          <td><button className={'chip ' + (x.activo ? 'si' : 'no')} onClick={() => alternar(x)}>{x.activo ? 'Activo' : 'Inactivo'}</button></td><td><button className="chip no" onClick={() => quitar(x)}>Quitar</button></td></tr>)}
+        {!firmantes.length && <tr><td colSpan={5} className="muted">Aún no hay firmantes.</td></tr>}</tbody></table></div>
+      <h3 className="gt">Agregar firmante</h3>
+      <div className="frm">
+        <label className="et2">Persona con cuenta (opcional)<select value={f.user_id} onChange={e => elegir(e.target.value)}><option value="">Sin cuenta (firma fuera de la página)</option>{us.filter(u => !firmantes.some(x => x.user_id === u.id)).map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select></label>
+        <label>Nombre completo<input value={f.nombre} onChange={set('nombre')} /></label><label>Cédula<input inputMode="numeric" value={f.documento} onChange={set('documento')} /></label>
+        <label className="et2">Cargo<input value={f.cargo} onChange={set('cargo')} placeholder="ej. Suplente del Representante Legal" /></label>
+      </div>
+      {msg && <p className="msg">{msg}</p>}<button className="btn" onClick={agregar}>Agregar firmante</button>
+    </div>
+  )
+}
+
+function Certificados({ perfil, esTH }) {
+  const admin = perfil.rol === 'admin', gestion = admin || esTH
+  const [tab, setTab] = useState('cert'), [vincs, setVincs] = useState([]), [certs, setCerts] = useState([]), [firmantes, setFirmantes] = useState([]), [usuarios, setUsuarios] = useState([]), [cargado, setCargado] = useState(false)
+  const [formV, setFormV] = useState(null), [emitir, setEmitir] = useState(null), [listo, setListo] = useState(null), [firmando, setFirmando] = useState(null), [subiendo, setSubiendo] = useState(null), [ver, setVer] = useState(null), [miFirma, setMiFirma] = useState(false), [q, setQ] = useState('')
+  const cargar = useCallback(async () => {
+    const [a, b, c] = await Promise.all([supabase.from('vinculaciones').select('*').order('nombre'), supabase.from('certificados').select('*').order('created_at', { ascending: false }), supabase.from('certificados_firmantes').select('id,user_id,nombre,documento,cargo,activo,tiene_firma,created_at').order('nombre')])
+    setVincs(a.data || []); setCerts(b.data || []); setFirmantes(c.data || []); setCargado(true)
+    if (gestion) { const { data } = await supabase.rpc('usuarios_para_vinculacion'); setUsuarios(data || []) }
+  }, [gestion])
+  useEffect(() => { cargar() }, [cargar])
+  const vinc = id => vincs.find(v => v.id === id)
+  const soyFirmante = firmantes.some(x => x.user_id === perfil.id && x.activo)
+  const porFirmar = certs.filter(c => c.estado === 'pendiente_firma' && c.firmante_user === perfil.id)
+  const solicitudes = certs.filter(c => c.estado === 'solicitado')
+  const mias = vincs.filter(v => v.user_id === perfil.id)
+  const lista = certs.filter(c => c.estado !== 'solicitado' && (!q.trim() || `${c.consecutivo} ${c.snapshot?.nombre || ''}`.toLowerCase().includes(q.trim().toLowerCase())))
+  const solicitar = async v => {
+    const nota = await dlg.pedir({ titulo: 'Solicitar certificado', mensaje: `Para tu vinculación como ${v.cargo}.`, etiqueta: 'Para qué o ante quién lo necesitas (opcional)', confirmarTexto: 'Enviar solicitud', icono: 'cert' })
+    if (nota === null) return
+    const { error } = await supabase.rpc('solicitar_certificado', { p_vinculacion: v.id, p_nota: nota }); if (error) return toast.error('No se pudo enviar', error.message)
+    registrar('Solicitó certificado laboral', v.cargo); cargar()
+  }
+  const anular = async c => {
+    const m = await dlg.pedir({ titulo: 'Anular certificado', mensaje: `${c.consecutivo} quedará anulado y la verificación en línea lo mostrará así.`, etiqueta: 'Motivo (obligatorio)', requerido: true, mensajeError: 'Escribe el motivo.', confirmarTexto: 'Anular', peligro: true, icono: 'cert' })
+    if (!m?.trim()) return
+    const { error } = await supabase.rpc('anular_certificado', { p_id: c.id, p_motivo: m }); if (error) return toast.error('No se pudo anular', error.message)
+    registrar('Anuló certificado laboral', c.consecutivo); cargar()
+  }
+  const copiar = async c => { try { await navigator.clipboard.writeText(`${window.location.origin}/?verificar=${c.codigo}`); toast.ok('Enlace de verificación copiado') } catch { toast.error('No se pudo copiar') } }
+  const alListo = (c, bytes) => { setEmitir(null); setListo({ c, bytes }); cargar() }
+  return (
+    <div className="panel solo">
+      <div className="head"><div><h2>Certificados laborales</h2><p className="muted">Certificados de vinculación para empleados directos y contratistas, con código de verificación y firma.</p></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{soyFirmante && <button className="btn ghost" onClick={() => setMiFirma(true)}>Mi firma</button>}{gestion && <button className="btn" onClick={() => setEmitir({})}>+ Nuevo certificado</button>}</div></div>
+      {!cargado ? <Cargando /> : <>
+        {porFirmar.length > 0 && <div><h3 className="gt">Por firmar ({porFirmar.length})</h3>{porFirmar.map(c => <div key={c.id} className="lnk"><span><b>{c.consecutivo}</b> · {c.snapshot?.nombre}<small>{ETQ_VINC[c.snapshot?.tipo_vinculacion]} · {c.snapshot?.cargo}</small></span><button className="btn" onClick={() => setFirmando(c)}>Revisar y firmar</button></div>)}</div>}
+        {gestion && <div className="seg" style={{ width: 'fit-content', margin: '16px 0 12px' }}><button className={tab === 'cert' ? 'on' : ''} onClick={() => setTab('cert')}>Certificados ({certs.filter(c => c.estado !== 'solicitado').length})</button><button className={tab === 'personal' ? 'on' : ''} onClick={() => setTab('personal')}>Personal ({vincs.length})</button>{admin && <button className={tab === 'firmantes' ? 'on' : ''} onClick={() => setTab('firmantes')}>Firmantes ({firmantes.length})</button>}</div>}
+        {!gestion && <div style={{ margin: '14px 0' }}>
+          <h3 className="gt">Mi vinculación</h3>
+          {!mias.length ? <Vacio ic="cert" t="Aún no tienes una vinculación registrada" d="Talento Humano debe registrarla para que puedas solicitar certificados." />
+            : mias.map(v => <div key={v.id} className="lnk"><span><b>{v.cargo}</b> · {ETQ_VINC[v.tipo_vinculacion]}<small>{periodoV(v)}</small></span><button className="btn" disabled={certs.some(c => c.vinculacion_id === v.id && c.estado === 'solicitado')} onClick={() => solicitar(v)}>{certs.some(c => c.vinculacion_id === v.id && c.estado === 'solicitado') ? 'Solicitud en trámite' : 'Solicitar certificado'}</button></div>)}
+          <h3 className="gt">Mis certificados</h3></div>}
+        {gestion && tab === 'cert' && solicitudes.length > 0 && <div><h3 className="gt">Solicitudes por atender ({solicitudes.length})</h3>{solicitudes.map(c => <div key={c.id} className="lnk"><span><b>{vinc(c.vinculacion_id)?.nombre}</b> · {vinc(c.vinculacion_id)?.cargo}<small>{fecha(c.created_at)}{c.nota ? ' · ' + c.nota : ''}</small></span><button className="btn" onClick={() => setEmitir({ sol: c })}>Generar</button></div>)}</div>}
+        {(!gestion || tab === 'cert') && <>
+          {gestion && <div className="buscar" style={{ margin: '10px 0' }}><Ico n="search" size={16} /><input placeholder="Buscar por nombre o consecutivo" value={q} onChange={e => setQ(e.target.value)} /></div>}
+          {!lista.length ? <Vacio ic="cert" t="Aún no hay certificados" d={gestion ? 'Genera el primero con «Nuevo certificado».' : 'Cuando Talento Humano emita tu certificado aparecerá aquí.'} />
+            : <div className="tabla-w"><table><thead><tr><th>Certificado</th><th>Persona</th><th>Estado</th><th>Expedido</th><th /></tr></thead><tbody>
+              {lista.map(c => <tr key={c.id}><td><b>{c.consecutivo}</b><small>{ETQ_VINC[c.snapshot?.tipo_vinculacion]}</small></td><td>{c.snapshot?.nombre}<small>{c.snapshot?.cargo}</small></td>
+                <td><span className={'est ' + clsCert(c.estado)} style={{ marginLeft: 0 }}>{ETQ_CERT[c.estado]}</span>{c.estado === 'firmado' && <small>{c.origen_firma === 'app' ? 'En la página' : 'Firma externa'} · {fecha(c.firmado_at)}</small>}{c.estado === 'pendiente_firma' && <small>Firma: {c.snapshot?.firmante?.nombre}</small>}{c.estado === 'anulado' && <small>{c.anulado_motivo}</small>}</td>
+                <td>{c.snapshot?.fecha_expedicion ? fecha(c.snapshot.fecha_expedicion + 'T12:00:00') : '—'}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {c.estado === 'firmado' && <><button className="chip si" onClick={() => setVer({ c, firmado: true })}>Ver</button> <button className="chip" onClick={() => bajarCert(c, true)}>Descargar firmado</button> </>}
+                  {c.estado === 'pendiente_firma' && gestion && <><button className="chip si" onClick={() => setVer({ c, firmado: false })}>Ver</button> <button className="chip" onClick={() => bajarCert(c, false)}>Descargar para firmar</button> <button className="chip" onClick={() => setSubiendo(c)}>Subir firmado</button> </>}
+                  {c.estado === 'pendiente_firma' && c.firmante_user === perfil.id && <button className="btn" onClick={() => setFirmando(c)}>Firmar</button>}
+                  {gestion && c.codigo && c.estado !== 'anulado' && <button className="chip" onClick={() => copiar(c)}>Enlace de verificación</button>}
+                  {gestion && c.estado !== 'anulado' && <> <button className="chip no" onClick={() => anular(c)}>Anular</button></>}</td></tr>)}</tbody></table></div>}</>}
+        {gestion && tab === 'personal' && <div>
+          <div className="head" style={{ margin: '4px 0 8px' }}><p className="muted">Cada persona (con o sin cuenta) tiene una vinculación por contrato o periodo.</p><button className="btn ghost" onClick={() => setFormV({})}>+ Nueva vinculación</button></div>
+          {!vincs.length ? <Vacio ic="users" t="Aún no hay vinculaciones" d="Registra a la primera persona para poder certificarla." />
+            : <div className="tabla-w"><table><thead><tr><th>Persona</th><th>Tipo</th><th>Cargo / rol</th><th>Periodo</th><th /></tr></thead><tbody>
+              {vincs.map(v => <tr key={v.id}><td>{v.nombre}<small>{usuarios.find(u => u.id === v.user_id) ? 'Con cuenta' : 'Sin cuenta'}</small></td><td><span className={'est ' + (v.tipo_vinculacion === 'empleado' ? '' : 'revision')} style={{ marginLeft: 0 }}>{ETQ_VINC[v.tipo_vinculacion]}</span></td><td>{v.cargo}</td><td>{periodoV(v)}</td>
+                <td style={{ whiteSpace: 'nowrap' }}><button className="chip si" onClick={() => setEmitir({ v })}>Certificado</button> <button className="chip" onClick={() => setFormV(v)}>Editar</button></td></tr>)}</tbody></table></div>}</div>}
+        {admin && tab === 'firmantes' && <FirmantesCert firmantes={firmantes} onChange={cargar} />}
+      </>}
+      {formV && <FormVinculacion v={formV.id ? formV : null} usuarios={usuarios} onClose={() => setFormV(null)} onChange={cargar} />}
+      {emitir && <EmitirCert vincs={vincs} v0={emitir.v} sol={emitir.sol} firmantes={firmantes} onClose={() => setEmitir(null)} onListo={alListo} />}
+      {listo && <VisorCert titulo={`${listo.c.consecutivo} · listo para firmar`} bytes={listo.bytes} onClose={() => setListo(null)}>
+        <button className="btn ghost" onClick={() => descargarBytes(listo.bytes, nombreArchivoCertificado(listo.c.snapshot, listo.c.consecutivo, false))}>Descargar para firmar</button>
+        {listo.c.firmante_user === perfil.id ? <button className="btn" onClick={() => { setFirmando(listo.c); setListo(null) }}>Firmar ahora</button> : <button className="btn" onClick={() => { setSubiendo(listo.c); setListo(null) }}>Subir versión firmada</button>}</VisorCert>}
+      {firmando && <FirmarCert c={firmando} onClose={() => setFirmando(null)} onListo={() => { setFirmando(null); toast.ok('Certificado firmado'); cargar() }} />}
+      {subiendo && <SubirFirmado c={subiendo} onClose={() => setSubiendo(null)} onListo={() => { setSubiendo(null); toast.ok('Certificado marcado como firmado'); cargar() }} />}
+      {ver && <VisorCert titulo={ver.c.consecutivo} path={ver.firmado ? ver.c.path_firmado : ver.c.path_pdf} onClose={() => setVer(null)} />}
+      {miFirma && <MiFirma onClose={() => { setMiFirma(false); cargar() }} />}
+    </div>
+  )
+}
+
+function VerificarCertificado({ codigo }) {
+  const [cod, setCod] = useState(codigo || ''), [r, setR] = useState(null), [carg, setCarg] = useState(false), [cmp, setCmp] = useState(null)
+  const buscar = useCallback(async c => {
+    setCarg(true); setCmp(null); const { data, error } = await supabase.rpc('verificar_certificado', { p_codigo: c }); setR(error ? { error: 'No se pudo consultar. Intenta de nuevo.' } : data); setCarg(false)
+  }, [])
+  useEffect(() => { if (codigo) buscar(codigo) }, [codigo, buscar])
+  const comparar = async file => { if (!file) return; const h = await sha256(await file.arrayBuffer()); setCmp(h === r?.hash_pdf) }
+  const estado = r?.estado, valido = estado === 'firmado'
+  return (
+    <PubLayout>
+      <h2>Verificar certificado</h2>
+      <p className="muted">Escribe el código impreso en el certificado (o escanea su QR) para confirmar que fue expedido por Ecogis Geomatic S.A.S.</p>
+      <div className="lnk"><input placeholder="Código de 10 caracteres" maxLength={11} value={cod} onChange={e => setCod(e.target.value.toUpperCase())} /><button className="btn" onClick={() => buscar(cod)} disabled={carg}>Verificar</button></div>
+      {r?.error && <p className="msg">{r.error}</p>}
+      {r && !r.error && <div className={'cert-res ' + (valido ? 'ok' : 'mal')}>
+        <b>{valido ? 'Certificado auténtico y firmado' : estado === 'anulado' ? 'Certificado ANULADO' : 'Certificado emitido, pendiente de firma'}</b>
+        <div className="kv"><span>Consecutivo</span><b>{r.consecutivo}</b></div><div className="kv"><span>Titular</span><b>{r.nombre}</b></div><div className="kv"><span>Documento</span><b>{r.documento}</b></div>
+        <div className="kv"><span>Vinculación</span><b>{ETQ_VINC[r.tipo_vinculacion]} · {r.cargo}</b></div><div className="kv"><span>Periodo</span><b>{fecha(r.fecha_inicio + 'T12:00:00')} → {r.fecha_fin ? fecha(r.fecha_fin + 'T12:00:00') : 'vigente'}</b></div>
+        <div className="kv"><span>Expedido el</span><b>{fecha(r.fecha_expedicion + 'T12:00:00')}</b></div><div className="kv"><span>Firma</span><b>{r.firmante}, {r.firmante_cargo}</b></div>
+        {r.firmado_at && <div className="kv"><span>Firmado</span><b>{new Date(r.firmado_at).toLocaleString('es-CO')}</b></div>}
+        {r.hash_pdf && <div style={{ marginTop: 12 }}><label className="et">¿Tienes el PDF? Súbelo y comprobamos que no fue alterado<input type="file" accept="application/pdf" onChange={e => comparar(e.target.files[0])} /></label>
+          {cmp === true && <p className="msg ok">El archivo es idéntico al original firmado.</p>}{cmp === false && <p className="msg">El archivo NO coincide con el original firmado. Puede haber sido modificado o ser otra versión.</p>}</div>}
+      </div>}
+    </PubLayout>
+  )
+}
+
 function Principal() {
   const [sesion, setSesion] = useState(undefined), [perfil, setPerfil] = useState(null), [vista, setVistaRaw] = useState('inicio'), [navI, setNavI] = useState(() => window.history.state?.i ?? 0), [q, setQ] = useState(''), [cuenta, setCuenta] = useState(false), [recuperar, setRecuperar] = useState(false), [mas, setMas] = useState(false), [inicio, setInicio] = useState(null), [pend, setPend] = useState(0), [pendF, setPendF] = useState(0), [offline, setOffline] = useState(!navigator.onLine), [pendCampo, setPendCampo] = useState(0), [navAb, setNavAb] = useState(false), [esTH, setEsTH] = useState(false), [mfa, setMfa] = useState('ok'), [seg, setSeg] = useState(false), [tieneMfa, setTieneMfa] = useState(true)
+  const [pendCert, setPendCert] = useState(0)
   const setVista = v => {
     if (window.history.state?.v === v) return setVistaRaw(v)
     const i = (window.history.state?.i ?? 0) + 1; NAVH.max = i
@@ -2333,6 +2712,7 @@ function Principal() {
     if (!sesion || sesion.offline) return
     supabase.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => { if (data?.nextLevel === 'aal2' && data.currentLevel !== 'aal2') setMfa('pedir'); else { setMfa('ok'); setTieneMfa(data?.nextLevel === 'aal2' || data?.currentLevel === 'aal2') } })
   }, [sesion])
+  useEffect(() => { if (!perfil?.activo) return; supabase.from('certificados').select('id', { count: 'exact', head: true }).eq('firmante_user', perfil.id).eq('estado', 'pendiente_firma').then(({ count }) => setPendCert(count || 0)) }, [perfil, vista])
   useEffect(() => { if (!perfil?.activo) return; const c = t => supabase.from(t).select('id', { count: 'exact', head: true }).eq('user_id', perfil.id).eq('estado', 'pendiente'); Promise.all([c('aprobaciones'), c('firmas_firmantes')]).then(([x, y]) => { setPend((x.count || 0) + (y.count || 0)); setPendF(y.count || 0) }) }, [perfil, vista])
   if (sesion === undefined) return <Cargando pantalla texto="Verificando sesión…" />
   if (recuperar) return <NuevaClave onListo={() => setRecuperar(false)} />
@@ -2340,7 +2720,7 @@ function Principal() {
   if (!sesion) return <Auth />
   if (!perfil) return <Cargando pantalla texto="Cargando tu espacio de trabajo…" />
   if (!perfil.activo) return <div className="auth"><div className="auth-box"><Logo /><h2>Cuenta pendiente de activación</h2><p className="muted">Un administrador de Ecogis debe activar tu acceso.</p><button className="btn" onClick={() => supabase.auth.signOut()}>Salir</button></div></div>
-  const esAdmin = perfil.rol === 'admin', badge = k => (k === 'apr' ? pend - pendF : k === 'firmas' ? pendF : k === 'campo' ? pendCampo : 0)
+  const esAdmin = perfil.rol === 'admin', badge = k => (k === 'apr' ? pend - pendF : k === 'firmas' ? pendF : k === 'campo' ? pendCampo : k === 'cert' ? pendCert : 0)
   return (
     <div className="shell">
       <aside className={'sidenav' + (navAb ? ' abierto' : '')}>
@@ -2364,7 +2744,7 @@ function Principal() {
           {vista === 'campo' ? <Campo perfil={perfil} /> : offline ? <SinConexion onCampo={() => setVista('campo')} />
             : vista === 'docs' ? <Drive perfil={perfil} q={q} inicio={inicio} irVista={setVista} />
             : vista === 'proy' ? <Proyectos perfil={perfil} onAbrir={abrir} /> : vista === 'equipos' ? <Equipos perfil={perfil} /> : vista === 'tareas' ? <Tareas perfil={perfil} />
-            : vista === 'opor' ? <Oportunidades perfil={perfil} /> : vista === 'hab' ? <Habilitantes perfil={perfil} /> : vista === 'firmas' ? <Firmas perfil={perfil} /> : vista === 'pqrs' ? <Pqrs perfil={perfil} />
+            : vista === 'opor' ? <Oportunidades perfil={perfil} /> : vista === 'hab' ? <Habilitantes perfil={perfil} /> : vista === 'firmas' ? <Firmas perfil={perfil} /> : vista === 'cert' ? <Certificados perfil={perfil} esTH={esTH} /> : vista === 'pqrs' ? <Pqrs perfil={perfil} />
             : vista === 'ind' ? <Indicadores perfil={perfil} /> : vista === 'fav' ? <Destacados onAbrir={abrir} /> : vista === 'links' ? <Accesos perfil={perfil} />
             : vista === 'apr' ? <MisAprobaciones perfil={perfil} /> : vista === 'trash' ? <Papelera perfil={perfil} /> : vista === 'log' ? <Actividad />
             : vista === 'hv' ? <BancoHV perfil={perfil} onAbrir={abrir} /> : vista === 'cal' ? <Calendario perfil={perfil} /> : vista === 'resp' ? <Respaldo /> : vista === 'users' ? <Usuarios perfil={perfil} /> : <Inicio perfil={perfil} ir={setVista} pend={pend} pendF={pendF} pendCampo={pendCampo} esTH={esTH || esAdmin} />}
@@ -2380,6 +2760,7 @@ export default function App() {
   const pagina = q.get('s') ? <Compartido token={q.get('s')} />
     : q.get('encuesta') ? <EncuestaPublica token={q.get('encuesta')} />
     : q.get('firma') ? <FirmaPublica token={q.get('firma')} />
+    : q.has('verificar') ? <VerificarCertificado codigo={q.get('verificar')} />
     : q.has('pqrs') ? <PqrsPublica />
     : q.has('empleo') ? <EmpleoPublico />
     : <Principal />
