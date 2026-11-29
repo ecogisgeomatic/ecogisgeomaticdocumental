@@ -141,17 +141,25 @@ export const construirContrato = (v, x) => {
   return { blocks: bl, titulo, nombreArchivo: `${/consultor/i.test(mod) ? 'Contrato-de-consultoria' : 'Contrato-de-prestacion-de-servicios'}_${v.nombre}` }
 }
 
+// ---------- Edición de cláusulas: el texto se edita como texto plano; **así** se marca la negrita ----------
+export const runsATexto = runs => runs.map(r => { if (!r.b) return r.t; const c = r.t.trimEnd(); return `**${c}**${r.t.slice(c.length)}` }).join('')
+export const textoARuns = txt => String(txt).split('**').map((t, i) => ({ t, b: i % 2 === 1 })).filter(r => r.t !== '')
+export const bloquesAEditable = bl => bl.map(x => (x.k === 'p' ? { k: 'p', texto: runsATexto(x.runs) } : x.k === 'lista' ? { k: 'lista', texto: x.items.join('\n') } : x.k === 'titulo' ? { k: 'titulo', texto: x.t } : x))
+export const bloquesDesdeEditable = ed => ed
+  .map(x => (x.k === 'p' ? { k: 'p', runs: textoARuns(x.texto) } : x.k === 'lista' ? { k: 'lista', items: x.texto.split('\n').map(t => t.trim()).filter(Boolean) } : x.k === 'titulo' ? { k: 'titulo', t: x.texto } : x))
+  .filter(x => !(x.k === 'p' && !x.runs.length) && !(x.k === 'lista' && !x.items.length))
+
 export const nombreArchivoContrato = (v, x) => construirContrato(v, x).nombreArchivo.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9-]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '') + '.pdf'
 
 // ---------- PDF ----------
-export const generarContratoPdf = async ({ PDFLib, v, x, logoPng, logoAsp, vistaPrevia }) => {
+export const generarContratoPdf = async ({ PDFLib, v, x, logoPng, logoAsp, vistaPrevia, blocks: bloquesEditados }) => {
   const { PDFDocument, StandardFonts, rgb, degrees } = PDFLib
   const pdf = await PDFDocument.create()
   const font = await pdf.embedFont(StandardFonts.Helvetica), bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   const W = 595.28, H = 841.89, M = 62, AN = W - 2 * M, SZ = 10, LEAD = 12.9, LIMITE = 96
   const tinta = rgb(0.07, 0.07, 0.08), azul = rgb(0.13, 0.22, 0.5), gris = rgb(0.46, 0.47, 0.5)
   let logo = null; try { if (logoPng) { logo = await pdf.embedPng(logoPng); logo.asp = logoAsp || 3.2 } } catch { logo = null }
-  const { blocks, titulo } = construirContrato(v, x)
+  const { blocks: bloquesBase, titulo } = construirContrato(v, x), blocks = bloquesEditados || bloquesBase
   pdf.setTitle(titulo); pdf.setAuthor(EMPRESA.razon); pdf.setCreator('Gerencia Ecogis Geomatic')
   const limpio = t => String(t ?? '').replace(/[\r\n\t]+/g, ' ').replace(/ {2,}/g, ' ').replace(/[^\x20-\x7E\xA0-\xFF\u2022\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u20AC]/g, '?')
   const wd = (t, f, sz = SZ) => { let w = 0; for (const ch of t) w += f.widthOfTextAtSize(ch, sz); return w }
