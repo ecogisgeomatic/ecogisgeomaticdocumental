@@ -791,8 +791,76 @@ const MIME_HV = { pdf: 'application/pdf', doc: 'application/msword', docx: 'appl
 const tel57 = t => { const d = (t || '').replace(/\D/g, ''); return d.length === 10 ? '57' + d : d }
 const estrellas = n => '★'.repeat(n || 0) + '☆'.repeat(5 - (n || 0))
 
+// ================= Política de tratamiento de datos personales (Anexo D · MO-001) =================
+const POLITICA = { version: '1.0', pdf: '/politica-tratamiento-datos.pdf', codigo: 'Anexo D · MO-001', canal: EMPRESA.correo }
+const DERECHOS_DATOS = [['Conocer, actualizar y rectificar', 'Acceder a tus datos y corregirlos si son inexactos o incompletos.'], ['Prueba de la autorización', 'Pedir copia de la autorización que otorgaste.'], ['Ser informado del uso', 'Saber qué uso se ha dado a tus datos.'], ['Acceso gratuito', 'Consultar tus datos sin costo.'], ['Revocar y suprimir', 'Retirar la autorización o pedir que se eliminen tus datos.'], ['Quejas ante la SIC', 'Acudir a la Superintendencia de Industria y Comercio, tras agotar el trámite con Ecogis.'], ['Autorización informada', 'Conocer las finalidades y decidir libremente.'], ['No condicionamiento', 'No estás obligado a entregar datos sensibles.']]
+
+function ResumenPolitica() {
+  const Card = ({ ic, t, children }) => <div className="pol-card"><h4><span><Ico n={ic} size={16} /></span>{t}</h4>{children}</div>
+  return (
+    <div className="pol-grid">
+      <Card ic="shield" t="Quién es el responsable"><p><b>{EMPRESA.razon}</b><br />NIT {EMPRESA.nit}<br />{EMPRESA.domicilio}<br />{EMPRESA.correo} · {EMPRESA.tel}</p></Card>
+      <Card ic="cv" t="Para qué usamos tus datos"><p>Evaluar tu perfil y tu hoja de vida, contactarte sobre oportunidades laborales y, si eres seleccionado o seleccionada, formalizar tu vinculación (contratación, afiliaciones, seguridad social y obligaciones laborales).</p></Card>
+      <Card ic="okc" t="Tus derechos"><ul>{DERECHOS_DATOS.map(([t, d]) => <li key={t}><b>{t}.</b> {d}</li>)}</ul></Card>
+      <Card ic="inbox" t="Cómo ejercerlos"><ul><li>Escribe a <b>{POLITICA.canal}</b> con tu identificación y lo que solicitas (formato F2 del documento).</li><li><b>Consultas:</b> respuesta en hasta 10 días hábiles (prórroga de hasta 5 días hábiles más).</li><li><b>Reclamos</b> (corrección, actualización, supresión o revocatoria): respuesta en hasta 15 días hábiles (prórroga de hasta 8 más).</li><li>Si el reclamo está incompleto, tienes 5 días para completarlo.</li></ul></Card>
+      <Card ic="lock" t="Datos sensibles y menores"><p>Los datos sensibles (salud, religión, afiliación política, entre otros) son de entrega <b>opcional</b>: este formulario no los solicita y te pedimos no incluirlos. No tratamos datos de niños, niñas y adolescentes, salvo las excepciones de la política.</p></Card>
+      <Card ic="shield" t="Cómo los protegemos"><p>Acceso por roles y solo para el personal autorizado, copias de respaldo, contraseñas robustas y autenticación en dos pasos, y acuerdos de confidencialidad con trabajadores y contratistas.</p></Card>
+    </div>
+  )
+}
+
+function PoliticaDatos({ onClose }) {
+  const movil = typeof navigator !== 'undefined' && (/iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 760)
+  const [tab, setTab] = useState(movil ? 'resumen' : 'pdf')
+  return (
+    <div className="modal" style={{ zIndex: 95 }} onClick={e => { e.stopPropagation(); onClose() }}><div className="pv" onClick={e => e.stopPropagation()}>
+      <div className="pvh"><b>Política de tratamiento de datos personales</b><span style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}><a className="cx-b" href={POLITICA.pdf} target="_blank" rel="noopener noreferrer">Abrir PDF</a><a className="cx-b" href={POLITICA.pdf} download>Descargar</a><button type="button" className="cx-b" onClick={onClose}>Cerrar</button></span></div>
+      <div className="cx-tabs" style={{ padding: '0 18px', margin: 0 }}><button type="button" className={tab === 'resumen' ? 'on' : ''} onClick={() => setTab('resumen')}>Resumen</button><button type="button" className={tab === 'pdf' ? 'on' : ''} onClick={() => setTab('pdf')}>Documento completo (PDF)</button></div>
+      <div className="pvb" style={tab === 'resumen' ? { overflow: 'auto', padding: 20 } : undefined}>
+        {tab === 'pdf' ? <iframe src={POLITICA.pdf + '#view=FitH'} title="Política de tratamiento de datos personales" /> : <div style={{ width: '100%', minWidth: 0 }}>
+          <p className="muted" style={{ marginTop: 0 }}>Resumen de la {POLITICA.codigo} · versión {POLITICA.version}. El documento completo incluye el marco legal, las definiciones, los formatos de autorización (F1) y de ejercicio de derechos (F2).</p><ResumenPolitica />
+          <div style={{ marginTop: 16 }}><a className="cx-b pri" href={POLITICA.pdf} target="_blank" rel="noopener noreferrer">Leer el documento completo (PDF)</a></div></div>}
+      </div>
+    </div></div>
+  )
+}
+function LeerPolitica({ children = 'Leer la política de tratamiento de datos' }) {
+  const [a, setA] = useState(false)
+  return <><button type="button" className="cx-link" onClick={() => setA(true)}>{children}</button>{a && <PoliticaDatos onClose={() => setA(false)} />}</>
+}
+
+function PoliticaPublica() {
+  const movil = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent) || window.innerWidth < 760
+  return (
+    <PubLayout plano>
+      <div className="hv-card"><h3 style={{ fontSize: 20 }}>Política de tratamiento de datos personales</h3><p className="muted" style={{ marginTop: 0 }}>{EMPRESA.razon} · {POLITICA.codigo} · versión {POLITICA.version}</p>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '10px 0 18px' }}><a className="cx-b pri" href={POLITICA.pdf} target="_blank" rel="noopener noreferrer">Abrir el PDF completo</a><a className="cx-b" href={POLITICA.pdf} download>Descargar</a></div>
+        <ResumenPolitica /></div>
+      {!movil && <div className="hv-card" style={{ padding: 0, overflow: 'hidden' }}><iframe src={POLITICA.pdf + '#view=FitH'} title="Política de tratamiento de datos personales" style={{ width: '100%', height: '78vh', border: 0, display: 'block' }} /></div>}
+    </PubLayout>
+  )
+}
+
+function ConsentimientoDatos({ acepta, onChange }) {
+  return (
+    <div className="hv-consent">
+      <div className="hv-consent-h"><span><Ico n="shield" size={20} /></span><div><b>Tratamiento de tus datos personales</b><small>Ley 1581 de 2012 · {POLITICA.codigo} · versión {POLITICA.version}</small></div></div>
+      <ul>
+        <li><b>Responsable:</b> {EMPRESA.razon} (NIT {EMPRESA.nit}).</li>
+        <li><b>Para qué:</b> evaluar tu perfil, contactarte sobre oportunidades laborales y, si eres seleccionado o seleccionada, formalizar tu vinculación.</li>
+        <li><b>Tus derechos:</b> conocer, actualizar, rectificar y suprimir tus datos y revocar esta autorización, escribiendo a <b>{POLITICA.canal}</b>.</li>
+        <li><b>Datos sensibles:</b> son opcionales; por favor no los incluyas en tu hoja de vida.</li>
+      </ul>
+      <div style={{ margin: '4px 0 12px' }}><LeerPolitica>Leer la política completa (PDF)</LeerPolitica></div>
+      <label className={'cx-check' + (acepta ? ' on' : '')}><input type="checkbox" checked={acepta} onChange={e => onChange(e.target.checked)} /><span><b>Autorizo el tratamiento de mis datos personales *</b>
+        <small>Autorizo de manera previa, expresa e informada a {EMPRESA.razon}, NIT {EMPRESA.nit}, para que recolecte, almacene, use, circule, transmita y suprima mis datos personales y mi hoja de vida, conforme a su Política de Tratamiento de Datos Personales, para los procesos de selección y para contactarme sobre oportunidades laborales. Sé que puedo conocer, actualizar, rectificar y suprimir mis datos y revocar esta autorización en cualquier momento.</small></span></label>
+    </div>
+  )
+}
+
+// ================= Formulario de hoja de vida =================
 function FormHV({ interno, onListo }) {
-  const [f, setF] = useState({ nombre: '', documento: '', email: '', telefono: '', ciudad: '', titulo: '', nivel: 'Profesional', experiencia: '', area: AREAS_HV[0], herramientas: [], otras: '', dron: false, viaje: false, aspiracion: '', mensaje: '', enlace: '', acepta: !!interno, hp: '' })
+  const [f, setF] = useState({ nombre: '', documento: '', email: '', telefono: '', ciudad: '', titulo: '', nivel: 'Profesional', experiencia: '', area: AREAS_HV[0], herramientas: [], otras: '', dron: false, viaje: false, aspiracion: '', mensaje: '', enlace: '', acepta: false, hp: '' })
   const [file, setFile] = useState(null), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
   const set = k => e => setF(x => ({ ...x, [k]: e.target.value }))
   const enviar = async e => {
@@ -801,6 +869,7 @@ function FormHV({ interno, onListo }) {
     const ext = file.name.split('.').pop().toLowerCase()
     if (!MIME_HV[ext]) return setMsg('La hoja de vida debe ser PDF, DOC o DOCX.')
     if (file.size > 5 * 1048576) return setMsg('El archivo pesa más de 5 MB. Redúcelo e intenta de nuevo.')
+    if (!f.acepta) return setMsg(interno ? 'Confirma que cuentas con la autorización del titular.' : 'Debes autorizar el tratamiento de tus datos personales para enviar tu hoja de vida.')
     setEnv(true)
     const path = `hv/${uuid()}.${ext}`
     const up = await supabase.storage.from('hojas-vida').upload(path, file, { contentType: MIME_HV[ext] })
@@ -808,29 +877,51 @@ function FormHV({ interno, onListo }) {
     const herr = [...f.herramientas, ...f.otras.split(',').map(x => x.trim()).filter(Boolean)]
     const { error } = await supabase.rpc('postular', { p_nombre: f.nombre, p_documento: f.documento || null, p_email: f.email, p_telefono: f.telefono || null, p_ciudad: f.ciudad || null, p_titulo: f.titulo || null, p_nivel: f.nivel, p_experiencia: f.experiencia === '' ? null : Number(f.experiencia), p_area: f.area, p_herramientas: herr, p_dron: f.dron, p_viaje: f.viaje, p_aspiracion: f.aspiracion || null, p_mensaje: f.mensaje || null, p_enlace: f.enlace || null, p_acepta: f.acepta, p_path: path, p_archivo: file.name, p_hp: f.hp })
     setEnv(false); if (error) return setMsg(error.message)
+    // Constancia de la autorización (migración 15). Si aún no existe, no se interrumpe el envío.
+    try { await supabase.rpc('registrar_autorizacion', { p_nombre: f.nombre, p_email: f.email, p_documento: f.documento || null, p_finalidad: 'seleccion', p_version: POLITICA.version, p_origen: interno ? 'interno' : 'formulario_empleo' }) } catch { /* sin constancia */ }
     if (interno) registrar('Agregó hoja de vida', f.nombre); onListo()
   }
+  const Sec = ({ n, t, children }) => interno ? <><div className="cx-sec">{t}</div>{children}</> : <section className="hv-card"><h3><i>{n}</i>{t}</h3>{children}</section>
   return (
     <form onSubmit={enviar}>
-      <div className="frm">
-        <label>Nombre completo *<input required value={f.nombre} onChange={set('nombre')} /></label><label>Documento de identidad<input value={f.documento} onChange={set('documento')} /></label>
-        <label>Correo electrónico *<input type="email" required value={f.email} onChange={set('email')} /></label><label>Teléfono o WhatsApp<input value={f.telefono} onChange={set('telefono')} /></label>
-        <label>Ciudad de residencia<input value={f.ciudad} onChange={set('ciudad')} /></label><label>Profesión u oficio<input value={f.titulo} onChange={set('titulo')} placeholder="ej. Ingeniero catastral y geodesta" /></label>
-        <label>Nivel de estudios<select value={f.nivel} onChange={set('nivel')}>{NIVELES_HV.map(n => <option key={n}>{n}</option>)}</select></label><label>Años de experiencia<input type="number" min="0" max="60" step="0.5" value={f.experiencia} onChange={set('experiencia')} /></label>
-        <label>Área de interés<select value={f.area} onChange={set('area')}>{AREAS_HV.map(n => <option key={n}>{n}</option>)}</select></label><label>Aspiración salarial (opcional)<input value={f.aspiracion} onChange={set('aspiracion')} /></label>
-      </div>
-      <b>Herramientas y conocimientos</b>
-      <div className="chkgrid">{HERR_HV.map(h => <label key={h} className="chk"><input type="checkbox" checked={f.herramientas.includes(h)} onChange={e => setF(x => ({ ...x, herramientas: e.target.checked ? [...x.herramientas, h] : x.herramientas.filter(y => y !== h) }))} /> {h}</label>)}</div>
-      <label className="et">Otras herramientas (separadas por coma)<input value={f.otras} onChange={set('otras')} /></label>
-      <label className="chk"><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /> Tengo licencia o certificación de piloto de drones</label>
-      <label className="chk"><input type="checkbox" checked={f.viaje} onChange={e => setF({ ...f, viaje: e.target.checked })} /> Tengo disponibilidad para viajar a campo</label>
-      <label className="et">Enlace de LinkedIn o portafolio (opcional)<input value={f.enlace} onChange={set('enlace')} /></label>
-      <label className="et">Cuéntanos brevemente por qué quieres trabajar con nosotros (opcional)<textarea rows={3} value={f.mensaje} onChange={set('mensaje')} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 6 }} /></label>
-      <label className="et">Hoja de vida (PDF, DOC o DOCX, máximo 5 MB) *<input type="file" accept=".pdf,.doc,.docx" onChange={e => setFile(e.target.files[0] || null)} /></label>
+      <Sec n="1" t="Datos de contacto">
+        <div className="frm">
+          <label>Nombre completo *<input required autoComplete="name" value={f.nombre} onChange={set('nombre')} /></label><label>Documento de identidad<input inputMode="numeric" value={f.documento} onChange={set('documento')} /></label>
+          <label>Correo electrónico *<input type="email" required autoComplete="email" value={f.email} onChange={set('email')} /></label><label>Teléfono o WhatsApp<input type="tel" autoComplete="tel" value={f.telefono} onChange={set('telefono')} /></label>
+          <label className="et2">Ciudad de residencia<input autoComplete="address-level2" value={f.ciudad} onChange={set('ciudad')} /></label>
+        </div>
+      </Sec>
+      <Sec n="2" t="Perfil profesional">
+        <div className="frm">
+          <label>Profesión u oficio<input value={f.titulo} onChange={set('titulo')} placeholder="ej. Ingeniero catastral y geodesta" /></label><label>Nivel de estudios<select value={f.nivel} onChange={set('nivel')}>{NIVELES_HV.map(n => <option key={n}>{n}</option>)}</select></label>
+          <label>Años de experiencia<input type="number" min="0" max="60" step="0.5" value={f.experiencia} onChange={set('experiencia')} /></label><label>Área de interés<select value={f.area} onChange={set('area')}>{AREAS_HV.map(n => <option key={n}>{n}</option>)}</select></label>
+          <label className="et2">Aspiración salarial (opcional)<input value={f.aspiracion} onChange={set('aspiracion')} placeholder="ej. $3.500.000" /></label>
+        </div>
+      </Sec>
+      <Sec n="3" t="Herramientas y disponibilidad">
+        <p className="cx-hint" style={{ marginTop: 0 }}>Marca las que manejas.</p>
+        <div className="hv-chips">{HERR_HV.map(h => { const on = f.herramientas.includes(h); return <button type="button" key={h} className={'hv-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setF(x => ({ ...x, herramientas: on ? x.herramientas.filter(y => y !== h) : [...x.herramientas, h] }))}>{on ? '✓ ' : ''}{h}</button> })}</div>
+        <div className="frm" style={{ marginTop: 14 }}><label className="et2">Otras herramientas (separadas por coma)<input value={f.otras} onChange={set('otras')} /></label></div>
+        <label className="cx-check"><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /><span><b>Tengo licencia o certificación de piloto de drones</b></span></label>
+        <label className="cx-check"><input type="checkbox" checked={f.viaje} onChange={e => setF({ ...f, viaje: e.target.checked })} /><span><b>Tengo disponibilidad para viajar a campo</b></span></label>
+      </Sec>
+      <Sec n="4" t="Tu hoja de vida">
+        <label className={'cx-slot' + (file ? ' ok' : '')}><input type="file" accept=".pdf,.doc,.docx" onChange={e => setFile(e.target.files[0] || null)} />
+          <span className={'cx-ft ' + (file ? claseExt(file.name) : 'doc')}>{file ? extArch(file.name) : '＋'}</span><div><b>{file ? file.name : 'Adjunta tu hoja de vida *'}</b><small>{file ? kb(file.size) : 'PDF, DOC o DOCX · máximo 5 MB'}</small></div><span className="cx-b">{file ? 'Cambiar' : 'Elegir archivo'}</span></label>
+        <div className="frm" style={{ marginTop: 12 }}>
+          <label className="et2">Enlace de LinkedIn o portafolio (opcional)<input value={f.enlace} onChange={set('enlace')} placeholder="https://" /></label>
+          <label className="et2">Cuéntanos brevemente por qué quieres trabajar con nosotros (opcional)<textarea rows={3} value={f.mensaje} onChange={set('mensaje')} /></label>
+        </div>
+      </Sec>
       <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.hp} onChange={set('hp')} />
-      {!interno && <label className="chk"><input type="checkbox" checked={f.acepta} onChange={e => setF({ ...f, acepta: e.target.checked })} /> Autorizo a Ecogis Geomatic S.A.S. a recolectar, almacenar y usar mis datos personales y mi hoja de vida para procesos de selección y para contactarme sobre oportunidades laborales, conforme a la Ley 1581 de 2012. Puedo solicitar su actualización o eliminación en cualquier momento.</label>}
-      {msg && <p className="msg">{msg}</p>}
-      <div className="dact"><button className="btn" disabled={env}>{env ? 'Enviando…' : interno ? 'Guardar hoja de vida' : 'Enviar hoja de vida'}</button></div>
+      {interno
+        ? <><div className="cx-sec">Autorización de datos</div><label className="cx-check"><input type="checkbox" checked={f.acepta} onChange={e => setF({ ...f, acepta: e.target.checked })} /><span><b>Cuento con la autorización del titular *</b><small>La persona autorizó el tratamiento de sus datos (formato F1, correo o mensaje de aceptación) conforme a la política de tratamiento de datos. <LeerPolitica>Ver política</LeerPolitica></small></span></label></>
+        : <section className="hv-card"><h3><i>5</i>Autorización de datos</h3><ConsentimientoDatos acepta={f.acepta} onChange={v => setF(x => ({ ...x, acepta: v }))} /></section>}
+      {msg && <div className="cx-alert">{msg}</div>}
+      <div className={interno ? 'cx-df' : 'hv-envio'} style={interno ? { margin: '16px -24px -18px' } : undefined}>
+        {!interno && <p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Tu hoja de vida llega directamente al área de Talento Humano.</p>}
+        <button className="btn" disabled={env}>{env ? 'Enviando…' : interno ? 'Guardar hoja de vida' : 'Enviar hoja de vida'}</button>
+      </div>
     </form>
   )
 }
@@ -838,19 +929,28 @@ function FormHV({ interno, onListo }) {
 function EmpleoPublico() {
   const [ok, setOk] = useState(false)
   return (
-    <PubLayout>
-      {ok ? <div className="vacio"><b>Recibimos tu hoja de vida</b><p>Gracias por tu interés en Ecogis Geomatic S.A.S. Si tu perfil se ajusta a una oportunidad, te contactaremos.</p></div> : <>
-        <h2>Trabaja con Ecogis Geomatic</h2>
-        <p className="muted">Hacemos levantamientos topográficos y geodésicos, fotogrametría con drones, sistemas de información geográfica, percepción remota y cartografía. Déjanos tu hoja de vida.</p>
-        <p className="muted">Por favor no incluyas datos sensibles (salud, religión, afiliación política) ni copias de documentos de identidad.</p>
+    <PubLayout plano>
+      {ok ? <div className="hv-card hv-ok"><div className="hv-ok-ic"><Ico n="okc" size={34} /></div><h2>¡Recibimos tu hoja de vida!</h2><p className="muted">Gracias por tu interés en {EMPRESA.razon} Si tu perfil se ajusta a una oportunidad, te contactaremos por correo o WhatsApp. Puedes escribirnos a {EMPRESA.correo} para actualizar o eliminar tus datos cuando quieras.</p></div> : <>
+        <div className="hv-hero">
+          <h2>Trabaja con Ecogis Geomatic</h2>
+          <p>Hacemos levantamientos topográficos y geodésicos, fotogrametría con drones, sistemas de información geográfica, percepción remota y cartografía. Déjanos tu hoja de vida y te tendremos en cuenta para nuestros próximos proyectos.</p>
+          <div className="hv-tags">{['Topografía', 'Drones', 'SIG', 'Percepción remota', 'Cartografía', 'Catastro'].map(t => <span key={t}>{t}</span>)}</div>
+        </div>
+        <div className="hv-aviso"><Ico n="info" size={18} /><span>Por favor no incluyas datos sensibles (salud, religión, afiliación política) ni copias de documentos de identidad. Los campos con * son obligatorios.</span></div>
         <FormHV onListo={() => setOk(true)} /></>}
     </PubLayout>
   )
 }
 
+// ================= Banco de hojas de vida (equipo de Talento Humano) =================
+const ESTILO_HV = { nuevo: 'info', en_revision: 'wait', preseleccionado: 'teal', entrevista: 'teal', contratado: 'ok', banco: '', descartado: 'bad' }
+const EstadoHV = ({ e }) => <span className={'cx-st ' + (ESTILO_HV[e] ?? '')}>{EST_HV[e] || e}</span>
+const Estrellas = ({ n }) => n ? <span className="hv-stars" title={n + ' de 5'}>{'★'.repeat(n)}<i>{'★'.repeat(5 - n)}</i></span> : <span className="muted">—</span>
+
 function FichaCandidato({ c, admin, onClose, onChange, onAbrir }) {
-  const [e, setE] = useState({ estado: c.estado, calificacion: c.calificacion || 0, notas: c.notas || '' }), [doc, setDoc] = useState(null), [prev, setPrev] = useState(false), [msg, setMsg] = useState('')
+  const [e, setE] = useState({ estado: c.estado, calificacion: c.calificacion || 0, notas: c.notas || '' }), [doc, setDoc] = useState(null), [prev, setPrev] = useState(false), [msg, setMsg] = useState(''), [aut, setAut] = useState(undefined)
   useEffect(() => { if (c.document_id) supabase.from('documents').select('*').eq('id', c.document_id).maybeSingle().then(({ data }) => setDoc(data)) }, [c.document_id])
+  useEffect(() => { supabase.from('autorizaciones_datos').select('created_at,version_politica,origen').eq('email', String(c.email || '').toLowerCase()).order('created_at', { ascending: false }).limit(1).then(({ data, error }) => setAut(error ? null : data?.[0] || null)) }, [c.email])
   const guardar = async () => {
     const d = { estado: e.estado, calificacion: e.calificacion || null, notas: e.notas || null, actualizado_at: new Date().toISOString() }
     if (c.estado === 'nuevo' && e.estado !== 'nuevo' && !c.primera_respuesta_at) d.primera_respuesta_at = d.actualizado_at
@@ -865,24 +965,33 @@ function FichaCandidato({ c, admin, onClose, onChange, onAbrir }) {
     registrar('Eliminó candidato', c.nombre); onChange(); onClose()
   }
   const saludo = encodeURIComponent(`Hola ${c.nombre.split(' ')[0]}, te escribimos de Ecogis Geomatic S.A.S. sobre tu hoja de vida.`)
-  const D = ([k, v]) => v ? <div key={k} className="kv"><span>{k}</span><b style={{ textAlign: 'right' }}>{v}</b></div> : null
-  return (
-    <div className="modal" onClick={onClose}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={x => x.stopPropagation()}>
-      <h3>{c.nombre}</h3><p className="muted">{c.titulo || 'Sin profesión indicada'} · {c.ciudad || 'Ciudad no indicada'} · recibida el {fecha(c.created_at)}{c.postulaciones > 1 ? ` · se postuló ${c.postulaciones} veces` : ''}</p>
-      <div className="cols2" style={{ marginTop: 10 }}>
-        <div>{[['Área de interés', c.area], ['Nivel de estudios', c.nivel], ['Experiencia', c.experiencia != null ? c.experiencia + ' años' : ''], ['Herramientas', (c.herramientas || []).join(', ')], ['Piloto de drones', c.licencia_dron ? 'Sí' : 'No'], ['Disponibilidad para viajar', c.disponibilidad_viaje ? 'Sí' : 'No'], ['Aspiración', c.aspiracion], ['Documento', c.documento], ['Origen', c.origen === 'formulario' ? 'Formulario público' : 'Cargada por el equipo']].map(D)}</div>
-        <div>{[['Correo', c.email], ['Teléfono', c.telefono]].map(D)}{c.enlace && <div className="kv"><span>Enlace</span><a href={c.enlace} target="_blank" rel="noopener noreferrer">Abrir</a></div>}{c.mensaje && <p className="com"><small>Mensaje del candidato</small>{c.mensaje}</p>}</div>
+  const Dato = ({ t, v }) => v ? <div><small>{t}</small><b>{v}</b></div> : null
+  return (<>
+    <Dlg ic="cv" titulo={c.nombre} sub={`${c.titulo || 'Sin profesión indicada'} · ${c.ciudad || 'Ciudad no indicada'} · recibida el ${fecha(c.created_at)}${c.postulaciones > 1 ? ` · se postuló ${c.postulaciones} veces` : ''}`} ancho={800} onClose={onClose}
+      foot={<>{admin && <button className="cx-b" style={{ marginRight: 'auto', color: '#b3261e' }} onClick={borrar}>Eliminar definitivamente</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></>}>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '14px 0 4px' }}>
+        {doc && <button className="cx-b pri" onClick={() => setPrev(true)}>Ver hoja de vida</button>}{doc && <button className="cx-b" onClick={() => { onClose(); onAbrir(doc.folder_id) }}>Abrir carpeta</button>}
+        {c.telefono && <a className="cx-b" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${tel57(c.telefono)}?text=${saludo}`}>WhatsApp</a>}<a className="cx-b" href={`mailto:${c.email}?subject=${encodeURIComponent('Ecogis Geomatic S.A.S.')}&body=${saludo}`}>Correo</a>
+        {c.enlace && <a className="cx-b" href={c.enlace} target="_blank" rel="noopener noreferrer">Portafolio / LinkedIn</a>}</div>
+      <div className="cx-sec">Perfil</div>
+      <div className="hv-datos">
+        <Dato t="Área de interés" v={c.area} /><Dato t="Nivel de estudios" v={c.nivel} /><Dato t="Experiencia" v={c.experiencia != null ? c.experiencia + ' años' : ''} />
+        <Dato t="Correo" v={c.email} /><Dato t="Teléfono" v={c.telefono} /><Dato t="Documento" v={c.documento} />
+        <Dato t="Piloto de drones" v={c.licencia_dron ? 'Sí' : 'No'} /><Dato t="Disponibilidad para viajar" v={c.disponibilidad_viaje ? 'Sí' : 'No'} /><Dato t="Aspiración" v={c.aspiracion} />
       </div>
-      <div className="lnk">{doc && <button className="btn" onClick={() => setPrev(true)}>Ver hoja de vida</button>}{doc && <button className="btn ghost" onClick={() => { onClose(); onAbrir(doc.folder_id) }}>Abrir carpeta</button>}
-        {c.telefono && <a className="btn ghost" target="_blank" rel="noopener noreferrer" href={`https://wa.me/${tel57(c.telefono)}?text=${saludo}`}>WhatsApp</a>}<a className="btn ghost" href={`mailto:${c.email}?subject=${encodeURIComponent('Ecogis Geomatic S.A.S.')}&body=${saludo}`}>Correo</a></div>
-      <div className="frm"><label>Estado del proceso<select value={e.estado} onChange={x => setE({ ...e, estado: x.target.value })}>{Object.entries(EST_HV).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-        <label>Calificación interna<span className="estr">{[1, 2, 3, 4, 5].map(n => <button type="button" key={n} className={'est5' + (e.calificacion >= n ? ' on' : '')} onClick={() => setE({ ...e, calificacion: e.calificacion === n ? 0 : n })}>★</button>)}</span></label></div>
-      <label className="et">Notas internas (solo Talento Humano)<textarea rows={3} value={e.notas} onChange={x => setE({ ...e, notas: x.target.value })} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 6 }} /></label>
-      {msg && <p className="msg">{msg}</p>}
-      <div className="dact">{admin && <button className="chip no" onClick={borrar}>Eliminar definitivamente</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div>
-      {prev && doc && <Preview d={doc} onClose={() => setPrev(false)} />}
-    </div></div>
-  )
+      {(c.herramientas || []).length > 0 && <><div className="cx-sec">Herramientas</div><div className="hv-chips">{c.herramientas.map(h => <span key={h} className="hv-chip fijo">{h}</span>)}</div></>}
+      {c.mensaje && <><div className="cx-sec">Mensaje del candidato</div><div className="cx-quote">{c.mensaje}</div></>}
+      <div className="cx-sec">Autorización de datos</div>
+      {aut === undefined ? <p className="muted">Consultando…</p> : aut ? <div className="cx-alert ok"><b>Autorización registrada</b> el {fecha(aut.created_at)} · política v{aut.version_politica} · {aut.origen === 'interno' ? 'cargada por el equipo (con autorización del titular)' : 'formulario público'}</div>
+        : <div className="cx-alert info">Esta persona aceptó el tratamiento de datos al postularse{c.origen === 'formulario' ? '' : ' (o el equipo confirmó contar con su autorización)'}. {admin ? 'La constancia detallada se registra desde la migración 15.' : ''} <LeerPolitica>Ver política</LeerPolitica></div>}
+      <div className="cx-sec">Proceso de selección</div>
+      <div className="hv-chips">{Object.entries(EST_HV).map(([k, v]) => <button type="button" key={k} className={'hv-chip' + (e.estado === k ? ' on' : '')} onClick={() => setE({ ...e, estado: k })}>{v}</button>)}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '14px 0 4px' }}><small style={{ color: 'var(--mut)', fontWeight: 600 }}>Calificación interna</small><span className="estr">{[1, 2, 3, 4, 5].map(n => <button type="button" key={n} className={'est5' + (e.calificacion >= n ? ' on' : '')} onClick={() => setE({ ...e, calificacion: e.calificacion === n ? 0 : n })}>★</button>)}</span></div>
+      <div className="frm"><label className="et2">Notas internas (solo Talento Humano)<textarea rows={3} value={e.notas} onChange={x => setE({ ...e, notas: x.target.value })} /></label></div>
+      {msg && <div className="cx-alert">{msg}</div>}
+    </Dlg>
+    {prev && doc && <Preview d={doc} onClose={() => setPrev(false)} />}
+  </>)
 }
 
 function ResumenHV({ l }) {
@@ -894,11 +1003,11 @@ function ResumenHV({ l }) {
   const resp = l.filter(x => x.primera_respuesta_at).map(x => (new Date(x.primera_respuesta_at) - new Date(x.created_at)) / 864e5), avgResp = resp.length ? resp.reduce((a, b) => a + b, 0) / resp.length : null
   const exp = l.filter(x => x.experiencia != null), avgExp = exp.length ? exp.reduce((a, x) => a + Number(x.experiencia), 0) / exp.length : null
   const proceso = l.filter(x => ['en_revision', 'preseleccionado', 'entrevista'].includes(x.estado)).length, avanz = l.filter(x => ['preseleccionado', 'entrevista', 'contratado'].includes(x.estado)).length
-  const K = (n, t, sub) => <div className="kpi" style={{ cursor: 'default' }}><b>{n}</b><span>{t}</span>{sub && <small>{sub}</small>}</div>
   return (
     <div>
-      <div className="kpis">{K(l.length, 'Hojas de vida en el banco')}{K(l.filter(x => dias(x.created_at) <= 30).length, 'Recibidas en 30 días')}{K(proceso, 'En proceso', `${l.filter(x => x.estado === 'nuevo').length} sin revisar`)}{K(l.filter(x => x.estado === 'contratado').length, 'Contratadas')}
-        {K(l.length ? Math.round((avanz / l.length) * 100) + ' %' : '—', 'Llegan a preselección')}{K(avgResp != null ? avgResp.toFixed(1) + ' días' : '—', 'Primera respuesta (promedio)')}{K(l.length ? Math.round((l.filter(x => x.licencia_dron).length / l.length) * 100) + ' %' : '—', 'Con licencia de dron')}{K(avgExp != null ? avgExp.toFixed(1) + ' años' : '—', 'Experiencia promedio')}</div>
+      <div className="cx-kpis">
+        <Kpi ic="cv" n={l.length} t="Hojas de vida en el banco" /><Kpi ic="inbox" n={l.filter(x => dias(x.created_at) <= 30).length} t="Recibidas en 30 días" /><Kpi ic="clock" n={proceso} t={`En proceso · ${l.filter(x => x.estado === 'nuevo').length} sin revisar`} tono="warn" /><Kpi ic="okc" n={l.filter(x => x.estado === 'contratado').length} t="Contratadas" tono="ok" />
+        <Kpi ic="chart" n={l.length ? Math.round((avanz / l.length) * 100) + ' %' : '—'} t="Llegan a preselección" /><Kpi ic="clock" n={avgResp != null ? avgResp.toFixed(1) + ' días' : '—'} t="Primera respuesta (promedio)" /><Kpi ic="gps" n={l.length ? Math.round((l.filter(x => x.licencia_dron).length / l.length) * 100) + ' %' : '—'} t="Con licencia de dron" /><Kpi ic="users" n={avgExp != null ? avgExp.toFixed(1) + ' años' : '—'} t="Experiencia promedio" /></div>
       <div className="cols2">
         {barras('Embudo del proceso', cuenta(x => x.estado, Object.keys(EST_HV)), 7)}{barras('Por área de interés', cuenta(x => x.area), 13)}
         {barras('Postulaciones por mes', porMes, 6)}{barras('Por nivel de estudios', cuenta(x => x.nivel))}{barras('Herramientas más frecuentes', cuenta(x => x.herramientas || []), 10)}{barras('Por ciudad', cuenta(x => x.ciudad))}
@@ -909,6 +1018,7 @@ function ResumenHV({ l }) {
 }
 
 function BancoHV({ perfil, onAbrir }) {
+  useCerrarMenus()
   const admin = perfil.rol === 'admin'
   const [l, setL] = useState(null), [tab, setTab] = useState('lista'), [sel, setSel] = useState(null), [nuevo, setNuevo] = useState(false), [ok, setOk] = useState(false), [msg, setMsg] = useState('')
   const [f, setF] = useState({ q: '', area: '', estado: '', nivel: '', dron: false, viejos: false, orden: 'recientes' })
@@ -919,10 +1029,11 @@ function BancoHV({ perfil, onAbrir }) {
   let v = l.filter(x => (!q || [x.nombre, x.email, x.titulo, x.ciudad, ...(x.herramientas || [])].join(' ').toLowerCase().includes(q)) && (!f.area || x.area === f.area) && (!f.estado || x.estado === f.estado) && (!f.nivel || x.nivel === f.nivel) && (!f.dron || x.licencia_dron) && (!f.viejos || new Date(x.actualizado_at) < hace12))
   v = [...v].sort((a, b) => f.orden === 'experiencia' ? (b.experiencia || 0) - (a.experiencia || 0) : f.orden === 'calificacion' ? (b.calificacion || 0) - (a.calificacion || 0) : 0)
   const enlace = `${window.location.origin}/?empleo=1`, viejos = l.filter(x => new Date(x.actualizado_at) < hace12).length
+  const nEst = k => l.filter(x => x.estado === k).length
   const exportar = async () => {
     try {
       await cargarLib('https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js', 'XLSX')
-      const filas = v.map(x => ({ Nombre: x.nombre, Documento: x.documento || '', Correo: x.email, 'Teléfono': x.telefono || '', Ciudad: x.ciudad || '', 'Profesión': x.titulo || '', Nivel: x.nivel || '', 'Experiencia (años)': x.experiencia ?? '', 'Área': x.area, Herramientas: (x.herramientas || []).join(', '), 'Piloto de drones': x.licencia_dron ? 'Sí' : 'No', 'Puede viajar': x.disponibilidad_viaje ? 'Sí' : 'No', Estado: EST_HV[x.estado], 'Calificación': x.calificacion || '', Origen: x.origen, Recibida: fecha(x.created_at) }))
+      const filas = v.map(x => ({ Nombre: x.nombre, Documento: x.documento || '', Correo: x.email, 'Teléfono': x.telefono || '', Ciudad: x.ciudad || '', 'Profesión': x.titulo || '', Nivel: x.nivel || '', 'Experiencia (años)': x.experiencia ?? '', 'Área': x.area, Herramientas: (x.herramientas || []).join(', '), 'Piloto de drones': x.licencia_dron ? 'Sí' : 'No', 'Puede viajar': x.disponibilidad_viaje ? 'Sí' : 'No', Estado: EST_HV[x.estado], 'Calificación': x.calificacion || '', Recibida: fecha(x.created_at) }))
       const wb = window.XLSX.utils.book_new(); window.XLSX.utils.book_append_sheet(wb, window.XLSX.utils.json_to_sheet(filas), 'Hojas de vida'); window.XLSX.writeFile(wb, `Banco-Hojas-de-Vida_${hoyStr().replaceAll('-', '')}.xlsx`); registrar('Exportó el banco de hojas de vida', `${filas.length} registros`)
     } catch { setMsg('No se pudo generar el Excel.') }
   }
@@ -930,25 +1041,28 @@ function BancoHV({ perfil, onAbrir }) {
   return (
     <div className="panel solo">
       <div className="head"><div><h2>Banco de hojas de vida</h2><p className="muted">Acceso restringido a Talento Humano y administradores. Las hojas de vida se archivan solas en 06_TALENTO-HUMANO / 02_Hojas-de-Vida, ordenadas por área.</p></div>
-        <div className="lnk" style={{ marginTop: 0 }}><button className="btn" onClick={() => setNuevo(true)}>+ Agregar hoja de vida</button><button className="btn ghost" onClick={exportar}>Exportar Excel</button></div></div>
-      <div className="lnk" style={{ marginTop: 0 }}><input readOnly value={enlace} onFocus={e => e.target.select()} /><button className="btn ghost" onClick={async () => { await navigator.clipboard.writeText(enlace); setOk(true); toast.ok('Enlace del formulario copiado') }}>{ok ? 'Copiado' : 'Copiar enlace del formulario'}</button></div>
-      <small>Publica este enlace en tus redes o envíalo a quien quiera postularse. Revisa con tu abogado el texto de autorización de datos antes de difundirlo.</small>
-      {msg && <p className="msg">{msg}</p>}
-      <div className="seg" style={{ width: 'fit-content', margin: '16px 0 12px' }}><button className={tab === 'lista' ? 'on' : ''} onClick={() => setTab('lista')}>Candidatos ({l.length})</button><button className={tab === 'res' ? 'on' : ''} onClick={() => setTab('res')}>Métricas</button></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button className="btn ghost" onClick={exportar}>Exportar Excel</button><button className="btn" onClick={() => setNuevo(true)}>+ Agregar hoja de vida</button></div></div>
+      <div className="cx-kpis"><Kpi ic="cv" n={l.length} t="Hojas de vida" /><Kpi ic="inbox" n={nEst('nuevo')} t="Nuevas sin revisar" tono="warn" /><Kpi ic="clock" n={nEst('en_revision') + nEst('preseleccionado') + nEst('entrevista')} t="En proceso" /><Kpi ic="okc" n={nEst('contratado')} t="Contratadas" tono="ok" /></div>
+      <div className="cx-callout hv-link"><h4><Ico n="link" size={16} /> Formulario público de postulación</h4>
+        <div className="hv-linkrow"><input readOnly value={enlace} onFocus={e => e.target.select()} /><button className="cx-b pri" onClick={async () => { await navigator.clipboard.writeText(enlace); setOk(true); toast.ok('Enlace del formulario copiado') }}>{ok ? 'Copiado' : 'Copiar enlace'}</button><a className="cx-b" href={enlace} target="_blank" rel="noopener noreferrer">Abrir</a></div>
+        <small>Publícalo en tus redes o envíaselo a quien quiera postularse. El formulario incluye la autorización de datos y el acceso a la <LeerPolitica>política de tratamiento de datos</LeerPolitica>.</small></div>
+      {msg && <div className="cx-alert">{msg}</div>}
+      <div className="cx-tabs">{[['lista', 'Candidatos', l.length], ['res', 'Métricas', null]].map(([k, t, c]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}{c != null && <em>{c}</em>}</button>)}</div>
       {tab === 'res' ? <ResumenHV l={l} /> : <>
-        <div className="bar2"><input placeholder="Buscar por nombre, profesión, ciudad o herramienta" value={f.q} onChange={sf('q')} style={{ flex: 1, minWidth: 220 }} />
+        <div className="hv-estados"><button className={!f.estado ? 'on' : ''} onClick={() => setF({ ...f, estado: '' })}>Todos <em>{l.length}</em></button>{Object.entries(EST_HV).map(([k, t]) => <button key={k} className={f.estado === k ? 'on' : ''} onClick={() => setF({ ...f, estado: f.estado === k ? '' : k })}>{t} <em>{nEst(k)}</em></button>)}</div>
+        <div className="hv-barra"><div className="cx-search" style={{ flex: 1, minWidth: 220, maxWidth: 'none', margin: 0 }}><Ico n="search" size={16} /><input placeholder="Buscar por nombre, profesión, ciudad o herramienta" value={f.q} onChange={sf('q')} /></div>
           <select value={f.area} onChange={sf('area')}><option value="">Todas las áreas</option>{AREAS_HV.map(a => <option key={a}>{a}</option>)}</select>
-          <select value={f.estado} onChange={sf('estado')}><option value="">Todos los estados</option>{Object.entries(EST_HV).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select>
           <select value={f.nivel} onChange={sf('nivel')}><option value="">Todo nivel</option>{NIVELES_HV.map(a => <option key={a}>{a}</option>)}</select>
           <select value={f.orden} onChange={sf('orden')}><option value="recientes">Más recientes</option><option value="experiencia">Mayor experiencia</option><option value="calificacion">Mejor calificados</option></select></div>
-        <div className="lnk" style={{ marginTop: 0 }}><label className="chk" style={{ margin: 0 }}><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /> Solo con licencia de dron</label>
+        <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', margin: '4px 0 14px' }}><label className="chk" style={{ margin: 0 }}><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /> Solo con licencia de dron</label>
           <label className="chk" style={{ margin: 0 }}><input type="checkbox" checked={f.viejos} onChange={e => setF({ ...f, viejos: e.target.checked })} /> Sin actualizar hace más de 12 meses ({viejos})</label></div>
-        {!v.length ? <Vacio ic="cv" t={l.length ? 'Ningún candidato coincide' : 'Aún no hay hojas de vida'} d={l.length ? 'Cambia los filtros.' : 'Comparte el enlace del formulario o agrega una manualmente.'}>{!l.length && <button className="btn" onClick={() => setNuevo(true)}>+ Agregar hoja de vida</button>}</Vacio> : <div className="tabla-w" style={{ marginTop: 10 }}><table>
-          <thead><tr><th>Candidato</th><th>Área</th><th>Profesión</th><th>Exp.</th><th>Ciudad</th><th>Estado</th><th>Calif.</th><th>Recibida</th></tr></thead>
-          <tbody>{v.map(x => <tr key={x.id} className="clic" onClick={() => setSel(x)}><td><b>{x.nombre}</b><small>{x.email}</small></td><td>{x.area}</td><td>{x.titulo}<small>{x.nivel}</small></td><td>{x.experiencia != null ? x.experiencia + ' a' : ''}</td><td>{x.ciudad}</td>
-            <td><span className={'est ' + CLASE_HV[x.estado]} style={{ marginLeft: 0 }}>{EST_HV[x.estado]}</span></td><td className="estr-t">{x.calificacion ? estrellas(x.calificacion) : ''}</td><td>{fecha(x.created_at)}</td></tr>)}</tbody></table></div>}</>}
+        {!v.length ? <Vacio ic="cv" t={l.length ? 'Ningún candidato coincide' : 'Aún no hay hojas de vida'} d={l.length ? 'Cambia los filtros.' : 'Comparte el enlace del formulario o agrega una manualmente.'}>{!l.length && <button className="btn" onClick={() => setNuevo(true)}>+ Agregar hoja de vida</button>}</Vacio> : <div className="cx-tw"><table className="cx-t hv-t">
+          <thead><tr><th>Candidato</th><th>Perfil</th><th>Área</th><th>Exp.</th><th>Estado</th><th>Calif.</th><th>Recibida</th></tr></thead>
+          <tbody>{v.map(x => <tr key={x.id} className="clic" onClick={() => setSel(x)}>
+            <td><Persona nombre={x.nombre} sub={x.email} /></td><td>{x.titulo || '—'}<small>{[x.nivel, x.ciudad].filter(Boolean).join(' · ')}</small></td>
+            <td><span className="cx-pill gris">{x.area}</span></td><td>{x.experiencia != null ? x.experiencia + ' años' : '—'}</td><td><EstadoHV e={x.estado} /></td><td><Estrellas n={x.calificacion} /></td><td>{fecha(x.created_at)}</td></tr>)}</tbody></table></div>}</>}
       {sel && <FichaCandidato c={sel} admin={admin} onClose={() => setSel(null)} onChange={cargar} onAbrir={onAbrir} />}
-      {nuevo && <div className="modal" onClick={() => setNuevo(false)}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={e => e.stopPropagation()}><h3>Agregar hoja de vida</h3><p className="muted">Para hojas de vida que llegaron por correo o WhatsApp.</p><FormHV interno onListo={() => { setNuevo(false); cargar() }} /></div></div>}
+      {nuevo && <Dlg ic="cv" titulo="Agregar hoja de vida" sub="Para hojas de vida que llegaron por correo o WhatsApp." ancho={780} onClose={() => setNuevo(false)}><FormHV interno onListo={() => { setNuevo(false); cargar() }} /></Dlg>}
     </div>
   )
 }
@@ -1621,7 +1735,12 @@ function PanelFirma({ path, hashEsperado, nombre0, externo, onFirmar, onRechazar
   )
 }
 
-function PubLayout({ children }) { useBanda(); return <div className="app"><header className="top"><Logo /></header><div className="panel pub narrow">{children}</div></div> }
+function PubLayout({ children, plano }) {
+  useBanda()
+  return <div className="app"><header className="top"><Logo /></header>
+    {plano ? <div className="hv-wrap">{children}</div> : <div className="panel pub narrow">{children}</div>}
+    <footer className="pub-pie"><span>{EMPRESA.razon} · NIT {EMPRESA.nit}</span><span><LeerPolitica>Política de tratamiento de datos personales</LeerPolitica></span></footer></div>
+}
 
 function FirmaPublica({ token }) {
   const [paso, setPaso] = useState('pin'), [pin, setPin] = useState(''), [d, setD] = useState(null), [msg, setMsg] = useState('')
@@ -1682,7 +1801,8 @@ function PqrsPublica() {
           <input type="email" placeholder="Correo electrónico" required value={f.email} onChange={set('email')} /><input placeholder="Teléfono (opcional)" value={f.telefono} onChange={set('telefono')} />
           <input placeholder="Asunto" required value={f.asunto} onChange={set('asunto')} /><textarea rows={5} placeholder="Cuéntanos con detalle" required value={f.mensaje} onChange={set('mensaje')} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }} />
           <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.hp} onChange={set('hp')} />
-          <label className="chk"><input type="checkbox" checked={f.acepta} onChange={e => setF({ ...f, acepta: e.target.checked })} /> Autorizo a Ecogis Geomatic S.A.S. a tratar mis datos personales para gestionar esta solicitud, conforme a la Ley 1581 de 2012.</label>
+          <label className="chk"><input type="checkbox" checked={f.acepta} onChange={e => setF({ ...f, acepta: e.target.checked })} /> Autorizo a Ecogis Geomatic S.A.S. a tratar mis datos personales para gestionar esta solicitud, conforme a la Ley 1581 de 2012 y a su política de tratamiento de datos.</label>
+          <div style={{ margin: '-2px 0 6px 25px' }}><LeerPolitica>Leer la política de tratamiento de datos</LeerPolitica></div>
           {msg && <p className="msg">{msg}</p>}<button className="btn">Enviar solicitud</button></form>
         <h3 className="gt">¿Ya radicaste una solicitud?</h3>
         <div className="lnk"><input placeholder="Radicado (ej. PQRS-2026-0001)" value={cr} onChange={e => setCr(e.target.value)} /><input type="email" placeholder="Tu correo" value={ce} onChange={e => setCe(e.target.value)} /><button className="btn ghost" onClick={consultar}>Consultar</button></div>
@@ -3083,6 +3203,7 @@ export default function App() {
     : q.has('verificar') ? <VerificarCertificado codigo={q.get('verificar')} />
     : q.has('pqrs') ? <PqrsPublica />
     : q.has('empleo') ? <EmpleoPublico />
+    : q.has('politica') ? <PoliticaPublica />
     : <Principal />
   return <><EstilosEco /><DialogoHost /><ToastHost /><AtajosGlobales />{pagina}</>
 }
