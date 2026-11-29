@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import logo from './logo.svg'
-import { EMPRESA, TIPOS_DOC, MODALIDADES as MODALIDADES_VINC, DEDICACIONES, PLANTILLAS_FUNCIONES, armarSnapshot, matrizQR, generarCertificadoPdf, nombreArchivoCertificado, miles } from './certificadoPdf.js'
+import { EMPRESA, TIPOS_DOC, MODALIDADES as MODALIDADES_VINC, DEDICACIONES, PLANTILLAS_FUNCIONES, armarSnapshot, matrizQR, generarCertificadoPdf, nombreArchivoCertificado, formatoCodigo, miles } from './certificadoPdf.js'
 import { generarContratoPdf, construirContrato, bloquesAEditable, bloquesDesdeEditable, extraPorDefecto, nombreArchivoContrato } from './contratoPdf.js'
 
 const APP = 'Portal corporativo'
@@ -2339,6 +2339,35 @@ const bajarCert = async (c, firmado) => {
   if (u) window.open(u, '_blank'); else toast.error('No se pudo abrir el archivo')
 }
 
+const iniciales = n => String(n || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(x => x[0]).join('').toUpperCase()
+const COLORES_AV = ['#2338d8', '#009ec7', '#374845', '#7a4bd8', '#c2410c', '#0f766e']
+function Persona({ nombre, sub }) {
+  const h = [...String(nombre || '')].reduce((a, c) => a + c.charCodeAt(0), 0)
+  return <div className="cx-person"><span className="cx-av" style={{ background: COLORES_AV[h % COLORES_AV.length] }}>{iniciales(nombre)}</span><div><b>{nombre}</b>{sub && <small>{sub}</small>}</div></div>
+}
+const PillV = ({ t }) => <span className={'cx-pill ' + (t === 'empleado' ? 'emp' : 'con')}>{ETQ_VINC[t]}</span>
+const ESTILO_CERT = { solicitado: 'info', borrador: '', pendiente_firma: 'wait', firmado: 'ok', anulado: 'bad' }
+const EstadoCert = ({ e }) => <span className={'cx-st ' + ESTILO_CERT[e]}>{ETQ_CERT[e]}</span>
+const Kpi = ({ ic, n, t, tono = '' }) => <div className={'cx-kpi ' + tono}><i><Ico n={ic} size={19} /></i><div><b>{n}</b><span>{t}</span></div></div>
+const Menu = ({ children }) => <details className="cx-menu"><summary aria-label="Más acciones">⋯</summary><div onClick={e => e.currentTarget.parentElement.removeAttribute('open')}>{children}</div></details>
+const useCerrarMenus = () => useEffect(() => { const h = e => document.querySelectorAll('.cx-menu[open]').forEach(d => { if (!d.contains(e.target)) d.removeAttribute('open') }); document.addEventListener('click', h); return () => document.removeEventListener('click', h) }, [])
+const kb = b => (b > 1e6 ? (b / 1e6).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1e3)) + ' KB')
+const extArch = nom => (String(nom).split('.').pop() || '').toUpperCase().slice(0, 4)
+const claseExt = nom => (/^(DOC|DOCX)$/.test(extArch(nom)) ? 'doc' : /^(XLS|XLSX|CSV)$/.test(extArch(nom)) ? 'xls' : /^(PNG|JPG|JPEG|WEBP)$/.test(extArch(nom)) ? 'img' : '')
+
+// Marco común de los diálogos: encabezado con icono, cuerpo con scroll y pie fijo
+function Dlg({ ic = 'cert', titulo, sub, ancho = 720, z, onClose, foot, children }) {
+  return (
+    <div className="modal" style={z ? { zIndex: z } : undefined} onClick={e => { e.stopPropagation(); onClose() }}>
+      <div className="dlg cx-dlg" style={{ width: `min(${ancho}px,100%)` }} onClick={e => e.stopPropagation()}>
+        <div className="cx-dh"><span className="cx-dic"><Ico n={ic} size={20} /></span><div><h3>{titulo}</h3>{sub && <p>{sub}</p>}</div><button className="cx-x" aria-label="Cerrar" onClick={onClose}>×</button></div>
+        <div className="cx-db">{children}</div>
+        {foot && <div className="cx-df">{foot}</div>}
+      </div>
+    </div>
+  )
+}
+
 function VisorCert({ titulo, bytes, path, onClose, children }) {
   const [u, setU] = useState(null)
   useEffect(() => {
@@ -2347,9 +2376,9 @@ function VisorCert({ titulo, bytes, path, onClose, children }) {
     return () => { if (x) URL.revokeObjectURL(x) }
   }, [bytes, path])
   return (
-    <div className="modal" style={{ zIndex: 90 }} onClick={onClose}><div className="pv" onClick={e => e.stopPropagation()}>
-      <div className="pvh"><b>{titulo}</b><span>{children} <button className="btn ghost" onClick={onClose}>Cerrar</button></span></div>
-      <div className="pvb">{u ? <iframe src={u} title={titulo} /> : <Cargando texto="Abriendo certificado…" />}</div>
+    <div className="modal" style={{ zIndex: 95 }} onClick={e => { e.stopPropagation(); onClose() }}><div className="pv" onClick={e => e.stopPropagation()}>
+      <div className="pvh"><b>{titulo}</b><span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>{children} <button className="cx-b" onClick={onClose}>Cerrar</button></span></div>
+      <div className="pvb">{u ? <iframe src={u} title={titulo} /> : <Cargando texto="Abriendo documento…" />}</div>
     </div></div>
   )
 }
@@ -2388,32 +2417,40 @@ function FormVinculacion({ v, usuarios = [], onClose, onChange }) {
     onChange(); onClose()
   }
   const emp = f.tipo_vinculacion === 'empleado'
-  return (
-    <div className="modal" onClick={onClose}><div className="dlg" style={{ width: 'min(720px,100%)' }} onClick={e => e.stopPropagation()}>
-      <h3>{v?.id ? 'Editar vinculación' : 'Nueva vinculación'}</h3>
-      <p className="muted">Registra cómo está vinculada la persona con Ecogis. De aquí salen los datos de sus certificados.</p>
-      <div className="seg" style={{ width: 'fit-content', margin: '10px 0' }}>{['empleado', 'contratista'].map(t => <button key={t} className={f.tipo_vinculacion === t ? 'on' : ''} onClick={() => cambiarTipo(t)}>{ETQ_VINC[t]}</button>)}</div>
+  return (<>
+    <Dlg ic="users" titulo={v?.id ? 'Editar vinculación' : 'Nueva vinculación'} sub="De aquí salen los datos de los certificados, los contratos y los pagos." ancho={740} onClose={onClose}
+      foot={<>{v?.id && <button className="cx-b" style={{ marginRight: 'auto', color: '#b3261e' }} onClick={borrar}>Eliminar</button>}{v?.id && <button className="btn ghost" onClick={() => setCt(v)}>Generar contrato</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={gu} onClick={guardar}>{gu ? 'Guardando…' : 'Guardar'}</button></>}>
+      <div className="cx-sec">Tipo de vinculación</div>
+      <div className="cx-opts">
+        <button className={'cx-opt' + (emp ? ' on' : '')} onClick={() => cambiarTipo('empleado')}><b>Empleado directo</b><small>Contrato individual de trabajo</small></button>
+        <button className={'cx-opt' + (!emp ? ' on' : '')} onClick={() => cambiarTipo('contratista')}><b>Contratista</b><small>Prestación de servicios o consultoría</small></button>
+      </div>
+      <div className="cx-sec">Persona</div>
       <div className="frm">
-        <label className="et2">Persona con cuenta en la página (opcional)<select value={f.user_id} onChange={e => elegirUsuario(e.target.value)}><option value="">Sin cuenta / persona externa</option>{usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select></label>
+        <label className="et2">Cuenta en la página (opcional)<select value={f.user_id} onChange={e => elegirUsuario(e.target.value)}><option value="">Sin cuenta / persona externa</option>{usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select></label>
         <label className="et2">Nombre completo (como saldrá en el certificado)<input value={f.nombre} onChange={set('nombre')} /></label>
         <label>Género<select value={f.genero} onChange={set('genero')}><option value="M">Masculino (el señor)</option><option value="F">Femenino (la señora)</option></select></label>
         <label>Tipo de documento<select value={f.tipo_documento} onChange={set('tipo_documento')}>{Object.keys(TIPOS_DOC).map(k => <option key={k} value={k}>{TIPOS_DOC[k]}</option>)}</select></label>
-        <label>Número de documento<input inputMode="numeric" value={f.documento} onChange={set('documento')} /></label>
+        <label className="et2">Número de documento<input inputMode="numeric" value={f.documento} onChange={set('documento')} /></label>
+      </div>
+      <div className="cx-sec">Contrato</div>
+      <div className="frm">
         <label>{emp ? 'Cargo' : 'Rol o perfil'}<input value={f.cargo} onChange={set('cargo')} placeholder={emp ? 'ej. Técnico topógrafo' : 'ej. Profesional SIG'} /></label>
         <label>{emp ? 'Tipo de contrato de trabajo' : 'Tipo de contrato'}<select value={f.modalidad} onChange={set('modalidad')}><option value="">—</option>{MODALIDADES_VINC[f.tipo_vinculacion].map(m => <option key={m}>{m}</option>)}</select></label>
-        {!emp && <label>Número de contrato<input value={f.numero_contrato} onChange={set('numero_contrato')} placeholder="ej. PS-004-2026" /></label>}
+        {!emp && <label className="et2">Número de contrato<input value={f.numero_contrato} onChange={set('numero_contrato')} placeholder="ej. PS-004-2026" /></label>}
         <label>Fecha de inicio<input type="date" value={f.fecha_inicio} onChange={set('fecha_inicio')} /></label>
         <label>Fecha de terminación (vacío = vigente)<input type="date" value={f.fecha_fin} onChange={set('fecha_fin')} /></label>
         <label>Dedicación<select value={f.dedicacion} onChange={set('dedicacion')}>{DEDICACIONES.map(d => <option key={d}>{d}</option>)}</select></label>
-        <label>{emp ? 'Salario mensual' : 'Honorarios mensuales'} (opcional, no se imprime salvo que lo elijas)<input inputMode="numeric" value={f.valor_mensual} onChange={set('valor_mensual')} placeholder="COP" /></label>
+        <label>{emp ? 'Salario mensual' : 'Honorarios mensuales'} (COP)<input inputMode="numeric" value={f.valor_mensual} onChange={set('valor_mensual')} placeholder="No se imprime salvo que lo elijas" /></label>
         {!emp && <label className="et2">Objeto del contrato<textarea rows={2} value={f.objeto} onChange={set('objeto')} /></label>}
-        <label className="et2">{emp ? 'Funciones' : 'Obligaciones y actividades'} (una por línea; también se pueden ajustar al emitir cada certificado)<textarea rows={5} value={f.funciones} onChange={set('funciones')} /></label>
       </div>
-      {msg && <p className="msg">{msg}</p>}
-      <div className="dact">{v?.id && <button className="chip no" onClick={borrar}>Eliminar</button>}{v?.id && <button className="btn ghost" onClick={() => setCt(v)}>Generar contrato</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={gu} onClick={guardar}>{gu ? 'Guardando…' : 'Guardar'}</button></div>
-      {ct && <ContratoDialog v={ct} onClose={() => { setCt(null); onClose() }} />}
-    </div></div>
-  )
+      <div className="cx-sec">{emp ? 'Funciones' : 'Obligaciones y actividades'}</div>
+      <p className="cx-hint">Una por línea. También se pueden ajustar al emitir cada certificado.</p>
+      <div className="frm"><label className="et2"><textarea rows={5} value={f.funciones} onChange={set('funciones')} /></label></div>
+      {msg && <div className="cx-alert">{msg}</div>}
+    </Dlg>
+    {ct && <ContratoDialog v={ct} onClose={() => { setCt(null); onClose() }} />}
+  </>)
 }
 
 function EmitirCert({ vincs, v0, sol, firmantes, onClose, onListo }) {
@@ -2444,34 +2481,40 @@ function EmitirCert({ vincs, v0, sol, firmantes, onClose, onListo }) {
     } catch (e) { setMsg(e.message || String(e)); setEnv(false) }
   }
   const emp = v?.tipo_vinculacion === 'empleado'
-  return (
-    <div className="modal" onClick={onClose}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={e => e.stopPropagation()}>
-      <h3>{emp === false ? 'Certificación contractual' : 'Certificado laboral'}</h3>
-      {sol?.nota && <p className="msg ok">Solicitud: {sol.nota}</p>}
+  return (<>
+    <Dlg ic="cert" titulo={emp === false ? 'Certificación contractual' : 'Certificado laboral'} sub="Revisa los datos, mira la vista previa y genera el certificado con su código de verificación." ancho={780} onClose={onClose}
+      foot={vincs.length ? <><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn ghost" disabled={!snap} onClick={vista}>Vista previa</button><button className="btn" disabled={env || !snap} onClick={emitir}>{env ? 'Generando…' : 'Generar certificado'}</button></> : null}>
+      {sol?.nota && <div className="cx-alert info"><b>Solicitud:</b> {sol.nota}</div>}
       {!vincs.length ? <Vacio ic="users" t="Aún no hay vinculaciones" d="Primero registra a la persona en la pestaña Personal." /> : <>
-        <label className="et">Persona<select value={vid} disabled={!!sol} onChange={e => setVid(e.target.value)}>{vincs.map(x => <option key={x.id} value={x.id}>{x.nombre} · {ETQ_VINC[x.tipo_vinculacion]} · {x.cargo}{x.fecha_fin ? ' (terminada)' : ''}</option>)}</select></label>
+        <div className="cx-sec">Persona</div>
+        <label className="et"><select value={vid} disabled={!!sol} onChange={e => setVid(e.target.value)}>{vincs.map(x => <option key={x.id} value={x.id}>{x.nombre} · {ETQ_VINC[x.tipo_vinculacion]} · {x.cargo}{x.fecha_fin ? ' (terminada)' : ''}</option>)}</select></label>
         {f && v && <>
+          <div className="cx-sec">Datos del certificado</div>
           <div className="frm">
             <label>{emp ? 'Cargo' : 'Rol o perfil'}<input value={f.cargo} onChange={set('cargo')} /></label>
             <label>Dedicación<select value={f.dedicacion} onChange={set('dedicacion')}>{DEDICACIONES.map(d => <option key={d}>{d}</option>)}</select></label>
             {!emp && <label>Número de contrato<input value={f.numero_contrato} onChange={set('numero_contrato')} /></label>}
-            <label>Dirigido a (opcional)<input value={f.destinatario} onChange={set('destinatario')} placeholder="vacío = para los fines que estime pertinentes" /></label>
+            <label className={emp ? 'et2' : ''}>Dirigido a (opcional)<input value={f.destinatario} onChange={set('destinatario')} placeholder="Vacío = para los fines que estime pertinentes" /></label>
             {!emp && <label className="et2">Objeto del contrato (opcional)<textarea rows={2} value={f.objeto} onChange={set('objeto')} /></label>}
-            <label className="et2">Plantilla de funciones<select value="" onChange={e => plantilla(e.target.value)}><option value="">Elegir una plantilla (reemplaza la lista)…</option>{Object.keys(PLANTILLAS_FUNCIONES).map(k => <option key={k}>{k}</option>)}</select></label>
-            <label className="et2">{emp ? 'Funciones' : 'Obligaciones y actividades'} (una por línea)<textarea rows={6} value={f.funciones} onChange={set('funciones')} /></label>
-            <label className="et2">Encabezado de la lista (opcional, ej. «funciones directivas y actividades técnicas»)<input value={f.intro_funciones} onChange={set('intro_funciones')} /></label>
-            <label className="et2">Firma el certificado<select value={fir?.id || ''} onChange={set('firmante_id')}>{validos.map(x => <option key={x.id} value={x.id}>{x.nombre} · {x.cargo}{x.user_id ? '' : ' (firma fuera de la página)'}</option>)}</select></label>
           </div>
-          {!emp && <label className="chk"><input type="checkbox" checked={f.sin_relacion_laboral} onChange={set('sin_relacion_laboral')} /> Incluir la aclaración de que la vinculación es contractual y no genera relación laboral</label>}
-          <label className="chk"><input type="checkbox" checked={f.incluye_valor} disabled={v.valor_mensual == null} onChange={set('incluye_valor')} /> Incluir {emp ? 'el salario mensual' : 'los honorarios mensuales'}{v.valor_mensual == null ? ' (no hay valor registrado)' : ` ($${miles(v.valor_mensual)})`}</label>
-          {!fir && <p className="msg">No hay un firmante autorizado distinto de la persona certificada. Agrégalo en la pestaña Firmantes.</p>}
+          <div className="cx-sec">{emp ? 'Funciones' : 'Obligaciones y actividades'}</div>
+          <div className="frm">
+            <label className="et2">Plantilla<select value="" onChange={e => plantilla(e.target.value)}><option value="">Elegir una plantilla (reemplaza la lista)…</option>{Object.keys(PLANTILLAS_FUNCIONES).map(k => <option key={k}>{k}</option>)}</select></label>
+            <label className="et2">Una por línea<textarea rows={6} value={f.funciones} onChange={set('funciones')} /></label>
+            <label className="et2">Encabezado de la lista (opcional, ej. «funciones directivas y actividades técnicas»)<input value={f.intro_funciones} onChange={set('intro_funciones')} /></label>
+          </div>
+          <div className="cx-sec">Firma</div>
+          <div className="frm"><label className="et2">Firma el certificado<select value={fir?.id || ''} onChange={set('firmante_id')}>{validos.map(x => <option key={x.id} value={x.id}>{x.nombre} · {x.cargo}{x.user_id ? '' : ' (firma fuera de la página)'}</option>)}</select></label></div>
+          {!fir && <div className="cx-alert">No hay un firmante autorizado distinto de la persona certificada. Agrégalo en la pestaña Firmantes.</div>}
+          <div className="cx-sec">Opciones</div>
+          {!emp && <label className="cx-check"><input type="checkbox" checked={f.sin_relacion_laboral} onChange={set('sin_relacion_laboral')} /><span><b>Aclarar que no hay relación laboral</b><small>Agrega que la vinculación es contractual y no genera relación laboral.</small></span></label>}
+          <label className="cx-check"><input type="checkbox" checked={f.incluye_valor} disabled={v.valor_mensual == null} onChange={set('incluye_valor')} /><span><b>Incluir {emp ? 'el salario mensual' : 'los honorarios mensuales'}</b><small>{v.valor_mensual == null ? 'No hay un valor registrado en la vinculación.' : `Se imprimirá $${miles(v.valor_mensual)}.`}</small></span></label>
         </>}
-        {msg && <p className="msg">{msg}</p>}
-        <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn ghost" disabled={!snap} onClick={vista}>Vista previa</button><button className="btn" disabled={env || !snap} onClick={emitir}>{env ? 'Generando…' : 'Generar certificado'}</button></div>
+        {msg && <div className="cx-alert">{msg}</div>}
       </>}
-      {prev && <VisorCert titulo="Vista previa (no tiene validez)" bytes={prev} onClose={() => setPrev(null)} />}
-    </div></div>
-  )
+    </Dlg>
+    {prev && <VisorCert titulo="Vista previa (no tiene validez)" bytes={prev} onClose={() => setPrev(null)} />}
+  </>)
 }
 
 function FirmarCert({ c, onClose, onListo }) {
@@ -2479,7 +2522,7 @@ function FirmarCert({ c, onClose, onListo }) {
   useEffect(() => { supabase.rpc('mi_firma').then(({ data }) => setGuardada(data || null)) }, [])
   const firmar = async () => {
     const png = redibujar || !guardada ? nueva : guardada
-    if (!png) return setMsg('Dibuja tu firma en el recuadro.'); if (!ok) return setMsg('Debes aceptar la declaración para firmar.')
+    if (!png) return setMsg('Dibuja o sube tu firma.'); if (!ok) return setMsg('Debes aceptar la declaración para firmar.')
     setEnv(true); setMsg('')
     try {
       const ahora = new Date(), bytes = await armarCertPdf({ snap: c.snapshot, c, firmaPng: png, firmadoEn: ahora }), path = await subirCertPdf(c, bytes, 'firmado')
@@ -2490,21 +2533,21 @@ function FirmarCert({ c, onClose, onListo }) {
     } catch (e) { setMsg(e.message || String(e)); setEnv(false) }
   }
   return (
-    <div className="modal" style={{ zIndex: 90 }} onClick={onClose}><div className="dlg" style={{ width: 'min(760px,100%)' }} onClick={e => e.stopPropagation()}>
-      <h3>Firmar {c.consecutivo}</h3>
-      <p className="muted">Revisa el certificado de {c.snapshot?.nombre}. Al firmar se estampa tu firma, la fecha y el código de verificación.</p>
+    <Dlg ic="pen" titulo={`Firmar ${c.consecutivo}`} sub={`Certificado de ${c.snapshot?.nombre}. Al firmar se estampa tu firma, la fecha y el código de verificación.`} ancho={780} z={90} onClose={onClose}
+      foot={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={firmar}>{env ? 'Firmando…' : 'Firmar certificado'}</button></>}>
+      <div className="cx-sec">Documento</div>
       {c.path_pdf && <PdfEmbebido path={c.path_pdf} />}
+      <div className="cx-sec">Tu firma</div>
       {guardada === undefined ? <Cargando texto="Cargando tu firma…" /> : <>
-        {guardada && !redibujar ? <div><b>Tu firma guardada</b><div><img src={guardada} alt="Tu firma" style={{ maxWidth: 260, border: '1px solid var(--line)', borderRadius: 8, padding: 6, background: '#fff' }} /></div><button className="chip no" onClick={() => setRedibujar(true)}>Dibujar otra</button></div>
-          : <div><b>Tu firma</b><FirmaInput onData={setNueva} /><label className="chk"><input type="checkbox" checked={guardarFirma} onChange={e => setGuardarFirma(e.target.checked)} /> Guardarla para firmar más rápido la próxima vez</label></div>}
-        <label className="chk"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} /> Declaro que leí el certificado, que su contenido es correcto y que manifiesto mi voluntad de firmarlo por medios electrónicos. Autorizo el registro de fecha, hora y dirección IP como constancia.</label>
+        {guardada && !redibujar ? <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}><img src={guardada} alt="Tu firma" style={{ maxWidth: 240, maxHeight: 90, border: '1px solid var(--line)', borderRadius: 10, padding: 8, background: '#fff' }} /><button className="cx-b" onClick={() => setRedibujar(true)}>Usar otra firma</button></div>
+          : <div><FirmaInput onData={setNueva} /><label className="cx-check"><input type="checkbox" checked={guardarFirma} onChange={e => setGuardarFirma(e.target.checked)} /><span><b>Guardar para próximas veces</b><small>Se guarda en tu cuenta y solo se usa cuando tú firmas.</small></span></label></div>}
+        <label className="cx-check"><input type="checkbox" checked={ok} onChange={e => setOk(e.target.checked)} /><span><b>Declaración</b><small>Leí el certificado, su contenido es correcto y manifiesto mi voluntad de firmarlo por medios electrónicos. Autorizo el registro de fecha, hora y dirección IP como constancia.</small></span></label>
       </>}
-      {msg && <p className="msg">{msg}</p>}
-      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={firmar}>{env ? 'Firmando…' : 'Firmar certificado'}</button></div>
-    </div></div>
+      {msg && <div className="cx-alert">{msg}</div>}
+    </Dlg>
   )
 }
-function PdfEmbebido({ path }) { const [u, setU] = useState(null); useEffect(() => { signed(path).then(setU) }, [path]); return u ? <iframe src={u} title="Certificado" className="pdfv" /> : <Cargando texto="Cargando certificado…" /> }
+function PdfEmbebido({ path }) { const [u, setU] = useState(null); useEffect(() => { signed(path).then(setU) }, [path]); return u ? <iframe src={u} title="Certificado" className="pdfv" style={{ width: '100%', height: 260, border: '1px solid var(--line)', borderRadius: 10 }} /> : <Cargando texto="Cargando certificado…" /> }
 
 function SubirFirmado({ c, onClose, onListo }) {
   const [arch, setArch] = useState(null), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
@@ -2519,25 +2562,23 @@ function SubirFirmado({ c, onClose, onListo }) {
     } catch (e) { setMsg(e.message || String(e)); setEnv(false) }
   }
   return (
-    <div className="modal" style={{ zIndex: 90 }} onClick={onClose}><div className="dlg dlg-sm" onClick={e => e.stopPropagation()}>
-      <h3>Subir certificado firmado</h3>
-      <p className="muted">Sube el PDF de {c.consecutivo} ya firmado a mano (escaneado) o con firma digital. Debe conservar el código de verificación impreso.</p>
-      <input type="file" accept="application/pdf" onChange={e => setArch(e.target.files[0])} />
-      {msg && <p className="msg">{msg}</p>}
-      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={subir}>{env ? 'Subiendo…' : 'Marcar como firmado'}</button></div>
-    </div></div>
+    <Dlg ic="download" titulo="Subir certificado firmado" sub={`${c.consecutivo} · firmado a mano (escaneado) o con firma digital.`} ancho={520} z={90} onClose={onClose}
+      foot={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={subir}>{env ? 'Subiendo…' : 'Marcar como firmado'}</button></>}>
+      <p className="cx-hint">El PDF debe conservar el código de verificación impreso en el certificado.</p>
+      <label className={'cx-slot' + (arch ? ' ok' : '')}><input type="file" accept="application/pdf" onChange={e => setArch(e.target.files[0] || null)} /><span className={'cx-ft'}>PDF</span><div><b>{arch ? arch.name : 'Elegir el PDF firmado'}</b><small>{arch ? kb(arch.size) : 'Solo archivos PDF'}</small></div><span className="cx-b">{arch ? 'Cambiar' : 'Elegir'}</span></label>
+      {msg && <div className="cx-alert">{msg}</div>}
+    </Dlg>
   )
 }
 
 function MiFirma({ onClose }) {
   const [png, setPng] = useState(''), [msg, setMsg] = useState('')
-  const guardar = async () => { if (!png) return setMsg('Dibuja tu firma.'); const { error } = await supabase.rpc('guardar_mi_firma', { p_png: png }); if (error) return setMsg(error.message); toast.ok('Firma guardada'); onClose() }
+  const guardar = async () => { if (!png) return setMsg('Dibuja o sube tu firma.'); const { error } = await supabase.rpc('guardar_mi_firma', { p_png: png }); if (error) return setMsg(error.message); toast.ok('Firma guardada'); onClose() }
   return (
-    <div className="modal" onClick={onClose}><div className="dlg dlg-sm" onClick={e => e.stopPropagation()}>
-      <h3>Mi firma</h3><p className="muted">Se guarda cifrada en tu cuenta y solo se usa cuando tú firmas un certificado.</p>
-      <FirmaInput onData={setPng} />{msg && <p className="msg">{msg}</p>}
-      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar firma</button></div>
-    </div></div>
+    <Dlg ic="pen" titulo="Mi firma" sub="Se guarda en tu cuenta y solo se usa cuando tú firmas un certificado." ancho={560} onClose={onClose}
+      foot={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar firma</button></>}>
+      <FirmaInput onData={setPng} />{msg && <div className="cx-alert">{msg}</div>}
+    </Dlg>
   )
 }
 
@@ -2556,18 +2597,19 @@ function FirmantesCert({ firmantes, onChange }) {
   const quitar = async x => { if (!(await dlg.confirmar({ titulo: 'Quitar firmante', mensaje: `¿Quitar a ${x.nombre}? Los certificados ya emitidos no cambian.`, confirmarTexto: 'Quitar', peligro: true, icono: 'pen' }))) return; const { error } = await supabase.from('certificados_firmantes').delete().eq('id', x.id); if (error) return toast.error('No se pudo quitar', 'Tiene certificados asociados: desactívalo.'); onChange() }
   return (
     <div>
-      <p className="muted">Quién puede firmar certificados. Quien tiene cuenta firma dentro de la página; quien no, recibe el PDF para firmarlo a mano o con firma digital. La persona certificada nunca puede firmar su propio certificado.</p>
-      <div className="tabla-w"><table><thead><tr><th>Firmante</th><th>Cargo</th><th>Firma</th><th>Estado</th><th /></tr></thead><tbody>
-        {firmantes.map(x => <tr key={x.id}><td>{x.nombre}<small>{x.documento}</small></td><td>{x.cargo}</td><td>{x.user_id ? (x.tiene_firma ? 'Guardada' : 'Pendiente de registrar') : 'Fuera de la página'}</td>
-          <td><button className={'chip ' + (x.activo ? 'si' : 'no')} onClick={() => alternar(x)}>{x.activo ? 'Activo' : 'Inactivo'}</button></td><td><button className="chip no" onClick={() => quitar(x)}>Quitar</button></td></tr>)}
-        {!firmantes.length && <tr><td colSpan={5} className="muted">Aún no hay firmantes.</td></tr>}</tbody></table></div>
-      <h3 className="gt">Agregar firmante</h3>
+      <div className="cx-alert info">Aquí defines quién puede firmar certificados. Quien tiene cuenta firma dentro de la página; quien no, recibe el PDF para firmarlo a mano o con firma digital. La persona certificada nunca puede firmar su propio certificado.</div>
+      {!firmantes.length ? <Vacio ic="pen" t="Aún no hay firmantes" d="Agrega a la persona que firmará los certificados." /> : <div className="cx-tw"><table className="cx-t"><thead><tr><th>Firmante</th><th>Firma</th><th>Estado</th><th /></tr></thead><tbody>
+        {firmantes.map(x => <tr key={x.id}><td><Persona nombre={x.nombre} sub={`${x.cargo} · ${x.documento}`} /></td>
+          <td>{x.user_id ? <span className={'cx-st ' + (x.tiene_firma ? 'ok' : 'wait')}>{x.tiene_firma ? 'Guardada' : 'Pendiente de registrar'}</span> : <span className="cx-st">Fuera de la página</span>}</td>
+          <td><button className={'cx-st ' + (x.activo ? 'ok' : '')} style={{ border: 0, cursor: 'pointer' }} onClick={() => alternar(x)}>{x.activo ? 'Activo' : 'Inactivo'}</button></td>
+          <td><div className="cx-acts"><button className="cx-b" style={{ color: '#b3261e' }} onClick={() => quitar(x)}>Quitar</button></div></td></tr>)}</tbody></table></div>}
+      <div className="cx-sec" style={{ marginTop: 26 }}>Agregar firmante</div>
       <div className="frm">
         <label className="et2">Persona con cuenta (opcional)<select value={f.user_id} onChange={e => elegir(e.target.value)}><option value="">Sin cuenta (firma fuera de la página)</option>{us.filter(u => !firmantes.some(x => x.user_id === u.id)).map(u => <option key={u.id} value={u.id}>{u.nombre || u.email}</option>)}</select></label>
         <label>Nombre completo<input value={f.nombre} onChange={set('nombre')} /></label><label>Cédula<input inputMode="numeric" value={f.documento} onChange={set('documento')} /></label>
         <label className="et2">Cargo<input value={f.cargo} onChange={set('cargo')} placeholder="ej. Suplente del Representante Legal" /></label>
       </div>
-      {msg && <p className="msg">{msg}</p>}<button className="btn" onClick={agregar}>Agregar firmante</button>
+      {msg && <div className="cx-alert">{msg}</div>}<button className="btn" onClick={agregar}>Agregar firmante</button>
     </div>
   )
 }
@@ -2595,12 +2637,15 @@ function FirmaInput({ onData }) {
   }
   return (
     <div>
-      <div className="seg" style={{ width: 'fit-content', margin: '6px 0 10px' }}><button className={modo === 'dibujar' ? 'on' : ''} onClick={() => cambiar('dibujar')}>Dibujar</button><button className={modo === 'imagen' ? 'on' : ''} onClick={() => cambiar('imagen')}>Subir imagen</button></div>
+      <div className="cx-opts" style={{ gridTemplateColumns: '1fr 1fr', margin: '4px 0 12px' }}>
+        <button className={'cx-opt' + (modo === 'dibujar' ? ' on' : '')} onClick={() => cambiar('dibujar')}><b>Dibujar</b><small>Con el mouse o el dedo</small></button>
+        <button className={'cx-opt' + (modo === 'imagen' ? ' on' : '')} onClick={() => cambiar('imagen')}><b>Subir imagen</b><small>Foto o escaneo de tu firma</small></button>
+      </div>
       {modo === 'dibujar' ? <Lienzo onData={onData} /> : <div>
-        <p className="muted" style={{ fontSize: 13 }}>Sube una foto o escaneo de tu firma hecha en papel blanco, bien recortada y con buena luz. El fondo se quita automáticamente.</p>
-        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={subir} />
-        {img && <div style={{ marginTop: 10, padding: 10, border: '1px dashed var(--line)', borderRadius: 8, background: 'repeating-conic-gradient(#f3f4f6 0% 25%, #fff 0% 50%) 50% / 16px 16px' }}><img src={img} alt="Tu firma" style={{ maxWidth: '100%', maxHeight: 130 }} /></div>}
-        {msg && <p className="msg">{msg}</p>}</div>}
+        <p className="cx-hint">Usa una foto de tu firma en papel blanco, bien recortada y con buena luz. El fondo se quita automáticamente.</p>
+        <label className={'cx-slot' + (img ? ' ok' : '')}><input type="file" accept="image/png,image/jpeg,image/webp" onChange={subir} /><span className="cx-ft img">IMG</span><div><b>{img ? 'Imagen cargada' : 'Elegir imagen de la firma'}</b><small>PNG, JPG o WEBP · máximo 6 MB</small></div><span className="cx-b">{img ? 'Cambiar' : 'Elegir'}</span></label>
+        {img && <div style={{ marginTop: 10, padding: 14, border: '1px solid var(--line)', borderRadius: 12, background: 'repeating-conic-gradient(#f3f4f6 0% 25%, #fff 0% 50%) 50% / 16px 16px', textAlign: 'center' }}><img src={img} alt="Tu firma" style={{ maxWidth: '100%', maxHeight: 120 }} /></div>}
+        {msg && <div className="cx-alert">{msg}</div>}</div>}
     </div>
   )
 }
@@ -2631,48 +2676,63 @@ function ContratoDialog({ v, onClose }) {
     } catch (e) { setMsg('No se pudo generar el contrato: ' + (e.message || e)) }
     setGen(false)
   }
-  const nota = <p className="muted" style={{ fontSize: 12 }}>Es una plantilla base según el tipo de contrato. Antes de firmarlo, que lo revise tu asesor jurídico, sobre todo el periodo de prueba, la jornada y las condiciones salariales.</p>
-  return (
-    <div className="modal" style={{ zIndex: 85 }} onClick={e => { e.stopPropagation(); onClose() }}><div className="dlg" style={{ width: 'min(820px,100%)' }} onClick={e => e.stopPropagation()}>
-      <h3>{emp ? 'Contrato individual de trabajo' : 'Contrato de prestación de servicios'}{paso === 2 ? ' · cláusulas' : ''}</h3>
-      <p className="muted">{v.nombre} · {v.cargo} · {v.modalidad || (emp ? 'a término indefinido' : 'prestación de servicios')}.{paso === 1 ? ' Las cláusulas se arman solas según el tipo de contrato; completa los datos que faltan.' : ' Edita, elimina, reordena o agrega cláusulas. Usa **texto** para la negrita.'}</p>
+  const etiqueta = t => { const m = String(t).match(/^\*\*(.+?)\*\*/); return m ? m[1].replace(/\.$/, '') : 'Párrafo' }
+  const nota = <div className="cx-alert info" style={{ marginTop: 16 }}>Es una plantilla base según el tipo de contrato. Antes de firmarlo, que lo revise tu asesor jurídico, sobre todo el periodo de prueba, la jornada y las condiciones salariales.</div>
+  let nCl = 0
+  return (<>
+    <Dlg ic="cert" z={85} ancho={840} titulo={emp ? 'Contrato individual de trabajo' : (/consultor/i.test(v.modalidad || '') ? 'Contrato de consultoría' : 'Contrato de prestación de servicios')}
+      sub={`${v.nombre} · ${v.cargo} · ${v.modalidad || (emp ? 'a término indefinido' : 'prestación de servicios')}`} onClose={onClose}
+      foot={paso === 1 ? <><button className="btn ghost" onClick={onClose}>Cerrar</button><button className="btn ghost" disabled={gen} onClick={() => generar(false)}>{gen ? 'Generando…' : 'Generar con el texto estándar'}</button><button className="btn" onClick={irEditar}>Revisar y editar cláusulas →</button></>
+        : <><button className="btn ghost" style={{ marginRight: 'auto' }} onClick={() => setPaso(1)}>← Datos</button><button className="btn ghost" disabled={gen} onClick={() => generar(true)}>Vista previa</button><button className="btn" disabled={gen} onClick={() => generar(false)}>{gen ? 'Generando…' : 'Generar contrato'}</button></>}>
+      <div className="cx-steps" style={{ margin: '0 -24px', padding: '12px 24px' }}>
+        <div className={'cx-step ' + (paso === 1 ? 'on' : 'done')}><i>{paso === 1 ? 1 : '✓'}</i>Datos del contrato</div><span className="cx-step-line" />
+        <div className={'cx-step ' + (paso === 2 ? 'on' : '')}><i>2</i>Cláusulas</div>
+      </div>
       {paso === 1 && <>
+        <p className="cx-hint" style={{ marginTop: 12 }}>Las cláusulas se arman solas según el tipo de contrato; completa los datos que faltan.</p>
+        <div className="cx-sec">Firma y valor</div>
         <div className="frm">
           <label>Ciudad de suscripción<input value={x.ciudad} onChange={set('ciudad')} /></label><label>Fecha de suscripción<input type="date" value={x.fecha_suscripcion} onChange={set('fecha_suscripcion')} /></label>
           <label>{emp ? 'Salario mensual (COP)' : 'Honorarios mensuales (COP)'}<input inputMode="numeric" value={x.valor} onChange={set('valor')} /></label>
           {emp ? <label>Periodo de prueba (vacío = no se pacta)<input value={x.periodo_prueba} onChange={set('periodo_prueba')} /></label> : <label>Correo de {v.nombre.split(' ')[0]}<input value={x.correo} onChange={set('correo')} /></label>}
+        </div>
+        <div className="cx-sec">Lugar y contacto</div>
+        <div className="frm">
           <label className="et2">Lugar de prestación / ejecución<input value={x.lugar_ejecucion} onChange={set('lugar_ejecucion')} /></label>
           <label>Dirección de {v.nombre.split(' ')[0]}<input value={x.direccion} onChange={set('direccion')} /></label><label>Teléfono<input value={x.telefono} onChange={set('telefono')} /></label>
           {emp && <label className="et2">Correo<input value={x.correo} onChange={set('correo')} /></label>}
           {emp && <label className="et2">Jornada (vacío = máxima legal vigente)<textarea rows={2} value={x.jornada} onChange={set('jornada')} placeholder="ej. De lunes a viernes de 7:30 a. m. a 5:30 p. m., con una hora de almuerzo." /></label>}
+        </div>
+        <div className="cx-sec">Pago y cláusulas extra</div>
+        <div className="frm">
           <label className="et2">Forma de pago<textarea rows={2} value={x.forma_pago} onChange={set('forma_pago')} /></label>
           <label className="et2">Cláusulas adicionales (una por línea, opcional)<textarea rows={3} value={x.clausulas_extra} onChange={set('clausulas_extra')} /></label>
         </div>
-        {nota}{msg && <p className="msg">{msg}</p>}
-        <div className="dact"><button className="btn ghost" onClick={onClose}>Cerrar</button><button className="btn ghost" disabled={gen} onClick={() => generar(false)}>{gen ? 'Generando…' : 'Generar con el texto estándar'}</button><button className="btn" onClick={irEditar}>Revisar y editar cláusulas →</button></div>
+        {nota}{msg && <div className="cx-alert">{msg}</div>}
       </>}
       {paso === 2 && ed && <>
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '8px 0' }}><button className="btn ghost" onClick={() => setPaso(1)}>← Datos</button><button className="btn ghost" onClick={restaurar}>Restaurar texto original</button><button className="btn ghost" onClick={agregar}>+ Agregar cláusula</button></div>
-        {ed.map((b, i) => b.k === 'datos' ? <div key={i} className="lnk"><span>Cuadro de datos del contrato<small>Se arma con los datos del paso anterior.</small></span></div>
-          : b.k === 'firmas' ? <div key={i} className="lnk"><span>Bloque de firmas de las dos partes<small>Siempre va al final.</small></span></div>
-          : <div key={i} style={{ margin: '10px 0' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}><b style={{ fontSize: 12, color: 'var(--mut)' }}>{b.k === 'titulo' ? 'TÍTULO' : b.k === 'lista' ? 'LISTA (una por línea)' : 'PÁRRAFO / CLÁUSULA'}</b>
-              {b.k !== 'titulo' && <span style={{ display: 'flex', gap: 6 }}><button className="chip" onClick={() => mover(i, -1)}>↑</button><button className="chip" onClick={() => mover(i, 1)}>↓</button><button className="chip no" onClick={() => quitar(i)}>Quitar</button></span>}</div>
-            {b.k === 'titulo' ? <input style={{ width: '100%' }} value={b.texto} onChange={e => cambiar(i, e.target.value)} /> : <textarea style={{ width: '100%' }} rows={Math.min(14, Math.max(3, Math.ceil(b.texto.length / 92)))} value={b.texto} onChange={e => cambiar(i, e.target.value)} />}</div>)}
-        {nota}{msg && <p className="msg">{msg}</p>}
-        <div className="dact"><button className="btn ghost" onClick={onClose}>Cerrar</button><button className="btn ghost" disabled={gen} onClick={() => generar(true)}>Vista previa</button><button className="btn" disabled={gen} onClick={() => generar(false)}>{gen ? 'Generando…' : 'Generar contrato'}</button></div>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '14px 0 4px', alignItems: 'center' }}><button className="cx-b" onClick={agregar}>+ Agregar cláusula</button><button className="cx-b" onClick={restaurar}>Restaurar texto original</button><span className="cx-hint" style={{ margin: '0 0 0 auto' }}>Usa **texto** para la negrita.</span></div>
+        {ed.map((b, i) => b.k === 'datos' ? <div key={i} className="cx-clause fijo"><Ico n="list" size={18} /><div><b>Cuadro de datos del contrato</b>Se arma con los datos del paso anterior.</div></div>
+          : b.k === 'firmas' ? <div key={i} className="cx-clause fijo"><Ico n="pen" size={18} /><div><b>Bloque de firmas de las dos partes</b>Siempre va al final.</div></div>
+          : <div key={i} className="cx-clause">
+            <div className="cx-clause-h"><span>{b.k !== 'titulo' && <em>{++nCl}</em>}{b.k === 'titulo' ? 'TÍTULO DEL CONTRATO' : b.k === 'lista' ? 'Lista (una por línea)' : etiqueta(b.texto)}</span>
+              {b.k !== 'titulo' && <span style={{ display: 'flex', gap: 6 }}><button className="cx-mini" title="Subir" onClick={() => mover(i, -1)}>↑</button><button className="cx-mini" title="Bajar" onClick={() => mover(i, 1)}>↓</button><button className="cx-mini rojo" title="Quitar" onClick={() => quitar(i)}>×</button></span>}</div>
+            {b.k === 'titulo' ? <input value={b.texto} onChange={e => cambiar(i, e.target.value)} /> : <textarea rows={Math.min(14, Math.max(3, Math.ceil(b.texto.length / 92)))} value={b.texto} onChange={e => cambiar(i, e.target.value)} />}</div>)}
+        {nota}{msg && <div className="cx-alert">{msg}</div>}
       </>}
-      {prev && <VisorCert titulo={prev.vista ? 'Vista previa (no tiene validez)' : 'Contrato listo para firmar'} bytes={prev.bytes} onClose={() => setPrev(null)}>{!prev.vista && <button className="btn" onClick={() => descargarBytes(prev.bytes, nombreArchivoContrato(v, x))}>Descargar PDF</button>}</VisorCert>}
-    </div></div>
-  )
+    </Dlg>
+    {prev && <VisorCert titulo={prev.vista ? 'Vista previa (no tiene validez)' : 'Contrato listo para firmar'} bytes={prev.bytes} onClose={() => setPrev(null)}>{!prev.vista && <button className="cx-b pri" onClick={() => descargarBytes(prev.bytes, nombreArchivoContrato(v, x))}>Descargar PDF</button>}</VisorCert>}
+  </>)
 }
 
 // ================= INFORMES PARA PAGO (migración 14) =================
 const ETQ_PAGO = { enviado: 'En revisión', devuelto: 'Devuelto para corregir', aprobado: 'Aprobado · por pagar', pagado: 'Pagado', rechazado: 'Rechazado' }
-const clsPago = e => (e === 'pagado' || e === 'aprobado' ? '' : e === 'rechazado' ? 'obsoleto' : e === 'enviado' ? 'revision' : 'borrador')
-const ETQ_SOPORTE = { informe: 'Informe de actividades', cuenta_cobro: 'Cuenta de cobro o factura', seguridad_social: 'Planilla de seguridad social', otro: 'Otro soporte' }
+const ESTILO_PAGO = { enviado: 'info', devuelto: 'wait', aprobado: 'teal', pagado: 'ok', rechazado: 'bad' }
+const EstadoPago = ({ e }) => <span className={'cx-st ' + ESTILO_PAGO[e]}>{ETQ_PAGO[e]}</span>
+const ETQ_SOPORTE = { informe: 'Informe de actividades', cuenta_cobro: 'Cuenta de cobro o factura', seguridad_social: 'Planilla de seguridad social', otro: 'Otro soporte', soporte_pago: 'Comprobante de pago' }
 const rangoMesAnterior = () => { const h = new Date(Date.now() - 5 * 3600e3), y = h.getUTCFullYear(), m = h.getUTCMonth(); return [new Date(Date.UTC(y, m - 1, 1)).toISOString().slice(0, 10), new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10)] }
 const nombreSeguro = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)
+const rangoTxt = i => `${fecha(i.periodo_desde + 'T12:00:00')} → ${fecha(i.periodo_hasta + 'T12:00:00')}`
 const subirSoportePago = async (vid, tipo, file) => {
   if (file.size > 20e6) throw new Error(`«${file.name}» pesa más de 20 MB.`)
   const path = `pagos/${vid}/${Date.now()}_${tipo}_${nombreSeguro(file.name)}`
@@ -2680,6 +2740,7 @@ const subirSoportePago = async (vid, tipo, file) => {
   if (up.error) throw up.error; return { tipo, nombre: file.name, path, tamano: file.size }
 }
 const abrirSoporte = async a => { const u = await signed(a.path, a.nombre); if (u) window.open(u, '_blank'); else toast.error('No se pudo abrir el archivo') }
+const ArchivoFila = ({ a, etq }) => <div className="cx-file"><span className={'cx-ft ' + claseExt(a.nombre)}>{extArch(a.nombre)}</span><div><b>{etq}</b><small>{a.nombre}{a.tamano ? ' · ' + kb(a.tamano) : ''}</small></div><button className="cx-b" onClick={() => abrirSoporte(a)}>Abrir</button></div>
 
 function FormInforme({ vincs, previo, onClose, onListo }) {
   const [d0, h0] = rangoMesAnterior()
@@ -2689,8 +2750,8 @@ function FormInforme({ vincs, previo, onClose, onListo }) {
   const [arch, setArch] = useState(() => Object.fromEntries((previo?.archivos || []).map(a => [a.tipo, { ya: a }])))
   const [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
   const emp = v?.tipo_vinculacion === 'empleado'
-  const slots = emp ? [['informe', 'Informe de actividades o novedades del periodo', true], ['otro', 'Otro soporte (opcional)', false]]
-    : [['informe', 'Informe de actividades', true], ['cuenta_cobro', 'Cuenta de cobro o factura', true], ['seguridad_social', 'Planilla de seguridad social', true], ['otro', 'Otro soporte (opcional)', false]]
+  const slots = emp ? [['informe', 'Informe de actividades o novedades', true], ['otro', 'Otro soporte', false]]
+    : [['informe', 'Informe de actividades', true], ['cuenta_cobro', 'Cuenta de cobro o factura', true], ['seguridad_social', 'Planilla de seguridad social', true], ['otro', 'Otro soporte', false]]
   const enviar = async () => {
     if (!v) return setMsg('No tienes una vinculación registrada.')
     if (!desde || !hasta || hasta < desde) return setMsg('Revisa las fechas del periodo.')
@@ -2706,22 +2767,23 @@ function FormInforme({ vincs, previo, onClose, onListo }) {
     } catch (e) { setMsg(e.message || String(e)); setEnv(false) }
   }
   return (
-    <div className="modal" onClick={onClose}><div className="dlg" style={{ width: 'min(720px,100%)' }} onClick={e => e.stopPropagation()}>
-      <h3>{previo ? 'Corregir y reenviar informe' : 'Enviar informe para pago'}</h3>
-      {previo?.observaciones && <p className="msg">Observaciones: {previo.observaciones}</p>}
+    <Dlg ic="pay" titulo={previo ? 'Corregir y reenviar informe' : 'Enviar informe para pago'} sub="Cuando lo apruebe Talento Humano o administración, queda programado tu pago." ancho={720} onClose={onClose}
+      foot={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={enviar}>{env ? 'Enviando…' : previo ? 'Reenviar informe' : 'Enviar informe'}</button></>}>
+      {previo?.observaciones && <div className="cx-alert"><b>Observaciones de la revisión:</b> {previo.observaciones}</div>}
+      <div className="cx-sec">Periodo y valor</div>
       <div className="frm">
         {vincs.length > 1 && <label className="et2">Vinculación<select value={vid} disabled={!!previo} onChange={e => setVid(e.target.value)}>{vincs.map(x => <option key={x.id} value={x.id}>{x.cargo} · {ETQ_VINC[x.tipo_vinculacion]}{x.numero_contrato ? ' · ' + x.numero_contrato : ''}</option>)}</select></label>}
         <label>Periodo desde<input type="date" value={desde} onChange={e => setDesde(e.target.value)} /></label><label>Periodo hasta<input type="date" value={hasta} onChange={e => setHasta(e.target.value)} /></label>
         <label className="et2">Valor que cobras (COP)<input inputMode="numeric" value={valor} onChange={e => setValor(e.target.value)} /></label>
-        <label className="et2">Actividades realizadas en el periodo<textarea rows={5} value={resumen} onChange={e => setResumen(e.target.value)} placeholder="Describe lo que hiciste, los productos entregados y los avances." /></label>
       </div>
-      <h4 style={{ margin: '12px 0 4px' }}>Soportes</h4>
-      {slots.map(([t, etq, req]) => <label key={t} className="et" style={{ marginBottom: 8 }}>{etq}{req ? ' *' : ''}
-        {arch[t]?.ya && !arch[t].file && <small style={{ display: 'block' }}>Ya cargado: {arch[t].ya.nombre} (elige otro para reemplazarlo)</small>}
-        <input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={e => { const f = e.target.files[0]; setArch(a => (f ? { ...a, [t]: { file: f } } : a)) }} /></label>)}
-      {msg && <p className="msg">{msg}</p>}
-      <div className="dact"><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" disabled={env} onClick={enviar}>{env ? 'Enviando…' : previo ? 'Reenviar informe' : 'Enviar informe'}</button></div>
-    </div></div>
+      <div className="cx-sec">Actividades realizadas</div>
+      <div className="frm"><label className="et2"><textarea rows={5} value={resumen} onChange={e => setResumen(e.target.value)} placeholder="Describe lo que hiciste, los productos entregados y los avances del periodo." /></label></div>
+      <div className="cx-sec">Soportes</div>
+      {slots.map(([t, etq, req]) => { const a = arch[t], nom = a?.file?.name || a?.ya?.nombre
+        return <label key={t} className={'cx-slot' + (a ? ' ok' : '')}><input type="file" accept=".pdf,.doc,.docx,.xls,.xlsx,.png,.jpg,.jpeg" onChange={e => { const f = e.target.files[0]; setArch(s => (f ? { ...s, [t]: { file: f } } : s)) }} />
+          <span className={'cx-ft ' + (nom ? claseExt(nom) : 'doc')}>{nom ? extArch(nom) : '＋'}</span><div><b>{etq}{req ? ' *' : ''}</b><small>{nom ? nom + (a.file ? ' · ' + kb(a.file.size) : ' · ya cargado') : req ? 'Obligatorio · PDF, Word, Excel o imagen' : 'Opcional'}</small></div><span className="cx-b">{a ? 'Cambiar' : 'Elegir'}</span></label> })}
+      {msg && <div className="cx-alert">{msg}</div>}
+    </Dlg>
   )
 }
 
@@ -2737,27 +2799,33 @@ function RevisarInforme({ p, v, onClose, onListo }) {
   const pagar = async () => {
     try { setEnv(true); const sp = soporte ? await subirSoportePago(p.vinculacion_id, 'soporte_pago', soporte) : null; await llamar('pagar', null, { fecha: fp, soporte: sp && { nombre: sp.nombre, path: sp.path } }) } catch (e) { setMsg(e.message || String(e)); setEnv(false) }
   }
+  const e = p.estado, parada = e === 'devuelto' || e === 'rechazado'
+  const pasos = [['Enviado', 'done'], ['Revisión', e === 'enviado' ? 'now' : parada ? 'stop' : 'done'], ['Aprobado', e === 'aprobado' ? 'now' : e === 'pagado' ? 'done' : ''], ['Pagado', e === 'pagado' ? 'done' : '']]
   return (
-    <div className="modal" onClick={onClose}><div className="dlg" style={{ width: 'min(720px,100%)' }} onClick={e => e.stopPropagation()}>
-      <h3>Informe de {v?.nombre}</h3>
-      <p className="muted">{v ? `${ETQ_VINC[v.tipo_vinculacion]} · ${v.cargo}` : ''} · Periodo {fecha(p.periodo_desde + 'T12:00:00')} → {fecha(p.periodo_hasta + 'T12:00:00')} · <span className={'est ' + clsPago(p.estado)} style={{ marginLeft: 0 }}>{ETQ_PAGO[p.estado]}</span></p>
-      <div className="kv"><span>Valor que cobra</span><b>{p.valor_cobrado != null ? '$' + miles(p.valor_cobrado) : '—'}</b></div>
-      {v?.valor_mensual != null && <div className="kv"><span>{v.tipo_vinculacion === 'empleado' ? 'Salario pactado' : 'Honorarios pactados'}</span><b>${miles(v.valor_mensual)}</b></div>}
-      <h4 style={{ margin: '12px 0 4px' }}>Actividades</h4><p style={{ whiteSpace: 'pre-wrap' }}>{p.resumen}</p>
-      <h4 style={{ margin: '12px 0 4px' }}>Soportes</h4>
-      {p.archivos.map((a, i) => <div key={i} className="lnk"><span>{ETQ_SOPORTE[a.tipo] || a.tipo}<small>{a.nombre}</small></span><button className="chip si" onClick={() => abrirSoporte(a)}>Abrir</button></div>)}
-      {p.observaciones && <p className="msg ok">Observaciones: {p.observaciones}</p>}
-      {p.estado === 'pagado' && <div><div className="kv"><span>Pagado el</span><b>{fecha(p.fecha_pago + 'T12:00:00')}</b></div>{p.soporte_pago && <button className="chip si" onClick={() => abrirSoporte(p.soporte_pago)}>Ver soporte de pago</button>}</div>}
-      {p.estado === 'aprobado' && <div style={{ marginTop: 10 }}><h4 style={{ margin: '0 0 4px' }}>Registrar pago</h4><div className="frm"><label>Fecha de pago<input type="date" value={fp} onChange={e => setFp(e.target.value)} /></label><label>Comprobante (opcional)<input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={e => setSoporte(e.target.files[0] || null)} /></label></div></div>}
-      {msg && <p className="msg">{msg}</p>}
-      <div className="dact"><button className="btn ghost" onClick={onClose}>Cerrar</button>
-        {p.estado === 'enviado' && <><button className="chip no" disabled={env} onClick={() => pedirObs('rechazar', 'Rechazar')}>Rechazar</button><button className="btn ghost" disabled={env} onClick={() => pedirObs('devolver', 'Devolver')}>Devolver para corregir</button><button className="btn" disabled={env} onClick={() => llamar('aprobar')}>Aprobar</button></>}
-        {p.estado === 'aprobado' && <button className="btn" disabled={env} onClick={pagar}>Marcar como pagado</button>}</div>
-    </div></div>
+    <Dlg ic="pay" titulo={`Informe de ${v?.nombre || ''}`} sub={`${v ? ETQ_VINC[v.tipo_vinculacion] + ' · ' + v.cargo + ' · ' : ''}Periodo ${rangoTxt(p)}`} ancho={720} onClose={onClose}
+      foot={<><button className="btn ghost" onClick={onClose}>Cerrar</button>
+        {e === 'enviado' && <><button className="cx-b" style={{ color: '#b3261e' }} disabled={env} onClick={() => pedirObs('rechazar', 'Rechazar')}>Rechazar</button><button className="btn ghost" disabled={env} onClick={() => pedirObs('devolver', 'Devolver')}>Devolver para corregir</button><button className="btn" disabled={env} onClick={() => llamar('aprobar')}>Aprobar</button></>}
+        {e === 'aprobado' && <button className="btn" disabled={env} onClick={pagar}>Marcar como pagado</button>}</>}>
+      <div className="cx-flow">{pasos.map(([t, c], i) => <div key={t} className={'cx-fs ' + c}><i>{c === 'done' ? '✓' : c === 'stop' ? '!' : i + 1}</i>{i === 1 && parada ? (e === 'devuelto' ? 'Devuelto' : 'Rechazado') : t}</div>)}</div>
+      <div className="cx-sum">
+        <div><small>Periodo</small><b style={{ fontSize: 13.5 }}>{rangoTxt(p)}</b></div>
+        <div><small>Valor que cobra</small><b>{p.valor_cobrado != null ? '$' + miles(p.valor_cobrado) : '—'}</b></div>
+        <div><small>{v?.tipo_vinculacion === 'empleado' ? 'Salario pactado' : 'Honorarios pactados'}</small><b>{v?.valor_mensual != null ? '$' + miles(v.valor_mensual) : '—'}</b></div>
+      </div>
+      <div className="cx-sec">Actividades</div><div className="cx-quote">{p.resumen}</div>
+      <div className="cx-sec">Soportes</div>
+      {p.archivos.map((a, i) => <ArchivoFila key={i} a={a} etq={ETQ_SOPORTE[a.tipo] || a.tipo} />)}
+      {p.observaciones && <div className={'cx-alert ' + (e === 'aprobado' || e === 'pagado' ? 'ok' : '')}><b>Observaciones:</b> {p.observaciones}</div>}
+      {e === 'pagado' && <><div className="cx-sec">Pago</div><div className="cx-sum" style={{ gridTemplateColumns: '1fr 1fr' }}><div><small>Fecha de pago</small><b>{fecha(p.fecha_pago + 'T12:00:00')}</b></div><div><small>Estado</small><b>Pagado</b></div></div>{p.soporte_pago && <ArchivoFila a={p.soporte_pago} etq="Comprobante de pago" />}</>}
+      {e === 'aprobado' && <><div className="cx-sec">Registrar pago</div><div className="frm"><label>Fecha de pago<input type="date" value={fp} onChange={ev => setFp(ev.target.value)} /></label>
+        <label className="et">Comprobante (opcional)<input type="file" accept=".pdf,.png,.jpg,.jpeg" onChange={ev => setSoporte(ev.target.files[0] || null)} /></label></div></>}
+      {msg && <div className="cx-alert">{msg}</div>}
+    </Dlg>
   )
 }
 
 function Pagos({ perfil, esTH }) {
+  useCerrarMenus()
   const gestion = perfil.rol === 'admin' || esTH
   const [inf, setInf] = useState([]), [vincs, setVincs] = useState([]), [cargado, setCargado] = useState(false), [form, setForm] = useState(null), [rev, setRev] = useState(null), [tab, setTab] = useState('pend'), [q, setQ] = useState('')
   const cargar = useCallback(async () => {
@@ -2768,25 +2836,28 @@ function Pagos({ perfil, esTH }) {
   const vinc = id => vincs.find(v => v.id === id)
   const mias = vincs.filter(v => v.user_id === perfil.id && (!v.fecha_fin || v.fecha_fin >= new Date(Date.now() - 5 * 3600e3 - 120 * 86400e3).toISOString().slice(0, 10)))
   const propios = inf.filter(i => i.user_id === perfil.id)
-  const lista = (gestion ? inf : propios).filter(i => (!gestion || tab === 'todos' || (tab === 'pend' ? i.estado === 'enviado' : i.estado === 'aprobado')) && (!q.trim() || (vinc(i.vinculacion_id)?.nombre || '').toLowerCase().includes(q.trim().toLowerCase())))
-  const n = e => inf.filter(i => i.estado === e).length
-  const tabla = (
-    !lista.length ? <Vacio ic="cert" t={gestion ? 'No hay informes en esta vista' : 'Aún no has enviado informes'} d={gestion ? 'Cuando alguien envíe su informe para pago aparecerá aquí.' : 'Usa «Enviar informe para pago» cuando termines el periodo.'} />
-      : <div className="tabla-w"><table><thead><tr>{gestion && <th>Persona</th>}<th>Periodo</th><th>Valor</th><th>Estado</th><th /></tr></thead><tbody>
-        {lista.map(i => { const v = vinc(i.vinculacion_id); return <tr key={i.id}>{gestion && <td>{v?.nombre}<small>{v ? `${ETQ_VINC[v.tipo_vinculacion]} · ${v.cargo}` : ''}</small></td>}
-          <td>{fecha(i.periodo_desde + 'T12:00:00')} → {fecha(i.periodo_hasta + 'T12:00:00')}<small>Enviado {fecha(i.created_at)}</small></td><td>{i.valor_cobrado != null ? '$' + miles(i.valor_cobrado) : '—'}</td>
-          <td><span className={'est ' + clsPago(i.estado)} style={{ marginLeft: 0 }}>{ETQ_PAGO[i.estado]}</span>{i.estado === 'pagado' && <small>{fecha(i.fecha_pago + 'T12:00:00')}</small>}{!gestion && i.observaciones && <small>{i.observaciones}</small>}</td>
-          <td style={{ whiteSpace: 'nowrap' }}>{gestion ? <button className="chip si" onClick={() => setRev(i)}>{i.estado === 'enviado' ? 'Revisar' : i.estado === 'aprobado' ? 'Registrar pago' : 'Ver'}</button> : <><button className="chip si" onClick={() => setRev(i)}>Ver</button> {i.estado === 'devuelto' && <button className="btn" onClick={() => setForm({ previo: i })}>Corregir y reenviar</button>}</>}</td></tr> })}</tbody></table></div>
-  )
+  const base = gestion ? inf : propios
+  const lista = base.filter(i => (!gestion || tab === 'todos' || (tab === 'pend' ? i.estado === 'enviado' : i.estado === 'aprobado')) && (!q.trim() || (vinc(i.vinculacion_id)?.nombre || '').toLowerCase().includes(q.trim().toLowerCase())))
+  const n = e => base.filter(i => i.estado === e).length
+  const mesActual = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 7)
+  const porPagar = inf.filter(i => i.estado === 'aprobado').reduce((a, i) => a + Number(i.valor_cobrado || 0), 0)
   return (
     <div className="panel solo">
       <div className="head"><div><h2>Pagos e informes</h2><p className="muted">{gestion ? 'Revisa los informes para pago de contratistas y trabajadores.' : 'Envía tu informe de actividades y soportes para que te paguen.'}</p></div>
         {mias.length > 0 && <button className="btn" onClick={() => setForm({})}>+ Enviar informe para pago</button>}</div>
       {!cargado ? <Cargando /> : <>
-        {!gestion && !mias.length && <Vacio ic="cert" t="Aún no tienes una vinculación vigente registrada" d="Talento Humano debe registrar tu contrato para que puedas enviar informes." />}
-        {gestion && <><div className="seg" style={{ width: 'fit-content', margin: '14px 0 10px' }}><button className={tab === 'pend' ? 'on' : ''} onClick={() => setTab('pend')}>Por revisar ({n('enviado')})</button><button className={tab === 'pagar' ? 'on' : ''} onClick={() => setTab('pagar')}>Por pagar ({n('aprobado')})</button><button className={tab === 'todos' ? 'on' : ''} onClick={() => setTab('todos')}>Historial</button></div>
-          <div className="buscar" style={{ margin: '8px 0' }}><Ico n="search" size={16} /><input placeholder="Buscar por nombre" value={q} onChange={e => setQ(e.target.value)} /></div></>}
-        {(gestion || mias.length > 0 || propios.length > 0) && tabla}</>}
+        {gestion ? <div className="cx-kpis"><Kpi ic="inbox" n={n('enviado')} t="Por revisar" /><Kpi ic="pay" n={porPagar ? '$' + miles(porPagar) : '$0'} t={`Por pagar (${n('aprobado')})`} tono="warn" /><Kpi ic="okc" n={inf.filter(i => i.estado === 'pagado' && String(i.fecha_pago).startsWith(mesActual)).length} t="Pagados este mes" tono="ok" /><Kpi ic="alert" n={n('devuelto')} t="Devueltos para corregir" tono="bad" /></div>
+          : propios.length > 0 && <div className="cx-kpis" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}><Kpi ic="clock" n={n('enviado')} t="En revisión" /><Kpi ic="alert" n={n('devuelto')} t="Por corregir" tono="warn" /><Kpi ic="okc" n={n('pagado')} t="Pagados" tono="ok" /></div>}
+        {gestion && <div className="cx-tabs">{[['pend', 'Por revisar', n('enviado')], ['pagar', 'Por pagar', n('aprobado')], ['todos', 'Historial', base.length]].map(([k, t, c]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}<em>{c}</em></button>)}</div>}
+        {gestion && <div className="cx-search"><Ico n="search" size={16} /><input placeholder="Buscar por nombre" value={q} onChange={e => setQ(e.target.value)} /></div>}
+        {!gestion && !mias.length && !propios.length && <Vacio ic="pay" t="Aún no tienes una vinculación vigente registrada" d="Talento Humano debe registrar tu contrato para que puedas enviar informes." />}
+        {(gestion || mias.length > 0 || propios.length > 0) && (!lista.length ? <Vacio ic="pay" t={gestion ? 'No hay informes en esta vista' : 'Aún no has enviado informes'} d={gestion ? 'Cuando alguien envíe su informe para pago aparecerá aquí.' : 'Usa «Enviar informe para pago» cuando termines el periodo.'} />
+          : <div className="cx-tw"><table className="cx-t"><thead><tr>{gestion && <th>Persona</th>}<th>Periodo</th><th>Valor</th><th>Estado</th><th /></tr></thead><tbody>
+            {lista.map(i => { const v = vinc(i.vinculacion_id); return <tr key={i.id}>{gestion && <td><Persona nombre={v?.nombre} sub={v ? ETQ_VINC[v.tipo_vinculacion] + ' · ' + v.cargo : ''} /></td>}
+              <td>{rangoTxt(i)}<small>Enviado {fecha(i.created_at)}</small></td><td><b>{i.valor_cobrado != null ? '$' + miles(i.valor_cobrado) : '—'}</b></td>
+              <td><EstadoPago e={i.estado} />{i.estado === 'pagado' && <small>El {fecha(i.fecha_pago + 'T12:00:00')}</small>}{!gestion && i.observaciones && <small>{i.observaciones}</small>}</td>
+              <td><div className="cx-acts">{gestion ? <button className={'cx-b' + (i.estado === 'enviado' || i.estado === 'aprobado' ? ' pri' : '')} onClick={() => setRev(i)}>{i.estado === 'enviado' ? 'Revisar' : i.estado === 'aprobado' ? 'Registrar pago' : 'Ver'}</button>
+                : <>{i.estado === 'devuelto' && <button className="cx-b pri" onClick={() => setForm({ previo: i })}>Corregir y reenviar</button>}<button className="cx-b" onClick={() => setRev(i)}>Ver</button></>}</div></td></tr> })}</tbody></table></div>)}</>}
       {form && <FormInforme vincs={form.previo ? vincs.filter(v => v.id === form.previo.vinculacion_id) : mias} previo={form.previo} onClose={() => setForm(null)} onListo={() => { setForm(null); toast.ok('Informe enviado'); cargar() }} />}
       {rev && <RevisarInforme p={rev} v={vinc(rev.vinculacion_id)} onClose={() => setRev(null)} onListo={() => { setRev(null); toast.ok('Informe actualizado'); cargar() }} />}
     </div>
@@ -2794,6 +2865,7 @@ function Pagos({ perfil, esTH }) {
 }
 
 function Certificados({ perfil, esTH }) {
+  useCerrarMenus()
   const admin = perfil.rol === 'admin', gestion = admin || esTH
   const [tab, setTab] = useState('cert'), [vincs, setVincs] = useState([]), [certs, setCerts] = useState([]), [firmantes, setFirmantes] = useState([]), [usuarios, setUsuarios] = useState([]), [cargado, setCargado] = useState(false)
   const [formV, setFormV] = useState(null), [emitir, setEmitir] = useState(null), [listo, setListo] = useState(null), [firmando, setFirmando] = useState(null), [subiendo, setSubiendo] = useState(null), [ver, setVer] = useState(null), [miFirma, setMiFirma] = useState(false), [contrato, setContrato] = useState(null), [q, setQ] = useState('')
@@ -2808,7 +2880,8 @@ function Certificados({ perfil, esTH }) {
   const porFirmar = certs.filter(c => c.estado === 'pendiente_firma' && c.firmante_user === perfil.id)
   const solicitudes = certs.filter(c => c.estado === 'solicitado')
   const mias = vincs.filter(v => v.user_id === perfil.id)
-  const lista = certs.filter(c => c.estado !== 'solicitado' && (!q.trim() || `${c.consecutivo} ${c.snapshot?.nombre || ''}`.toLowerCase().includes(q.trim().toLowerCase())))
+  const emitidos = certs.filter(c => c.estado !== 'solicitado')
+  const lista = emitidos.filter(c => !q.trim() || `${c.consecutivo} ${c.snapshot?.nombre || ''}`.toLowerCase().includes(q.trim().toLowerCase()))
   const solicitar = async v => {
     const nota = await dlg.pedir({ titulo: 'Solicitar certificado', mensaje: `Para tu vinculación como ${v.cargo}.`, etiqueta: 'Para qué o ante quién lo necesitas (opcional)', confirmarTexto: 'Enviar solicitud', icono: 'cert' })
     if (nota === null) return
@@ -2823,45 +2896,55 @@ function Certificados({ perfil, esTH }) {
   }
   const copiar = async c => { try { await navigator.clipboard.writeText(`${window.location.origin}/?verificar=${c.codigo}`); toast.ok('Enlace de verificación copiado') } catch { toast.error('No se pudo copiar') } }
   const alListo = (c, bytes) => { setEmitir(null); setListo({ c, bytes }); cargar() }
+  const vigentes = vincs.filter(v => !v.fecha_fin).length
   return (
     <div className="panel solo">
       <div className="head"><div><h2>Certificados laborales</h2><p className="muted">Certificados de vinculación para empleados directos y contratistas, con código de verificación y firma.</p></div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>{soyFirmante && <button className="btn ghost" onClick={() => setMiFirma(true)}>Mi firma</button>}{gestion && <button className="btn" onClick={() => setEmitir({})}>+ Nuevo certificado</button>}</div></div>
       {!cargado ? <Cargando /> : <>
-        {porFirmar.length > 0 && <div><h3 className="gt">Por firmar ({porFirmar.length})</h3>{porFirmar.map(c => <div key={c.id} className="lnk"><span><b>{c.consecutivo}</b> · {c.snapshot?.nombre}<small>{ETQ_VINC[c.snapshot?.tipo_vinculacion]} · {c.snapshot?.cargo}</small></span><button className="btn" onClick={() => setFirmando(c)}>Revisar y firmar</button></div>)}</div>}
-        {gestion && <div className="seg" style={{ width: 'fit-content', margin: '16px 0 12px' }}><button className={tab === 'cert' ? 'on' : ''} onClick={() => setTab('cert')}>Certificados ({certs.filter(c => c.estado !== 'solicitado').length})</button><button className={tab === 'personal' ? 'on' : ''} onClick={() => setTab('personal')}>Personal ({vincs.length})</button>{admin && <button className={tab === 'firmantes' ? 'on' : ''} onClick={() => setTab('firmantes')}>Firmantes ({firmantes.length})</button>}</div>}
-        {!gestion && <div style={{ margin: '14px 0' }}>
-          <h3 className="gt">Mi vinculación</h3>
+        {gestion && <div className="cx-kpis"><Kpi ic="okc" n={certs.filter(c => c.estado === 'firmado').length} t="Certificados firmados" tono="ok" /><Kpi ic="pen" n={certs.filter(c => c.estado === 'pendiente_firma').length} t="Pendientes de firma" tono="warn" /><Kpi ic="inbox" n={solicitudes.length} t="Solicitudes por atender" /><Kpi ic="users" n={vigentes} t="Personal vinculado" /></div>}
+        {porFirmar.length > 0 && <div className="cx-callout"><h4><Ico n="pen" size={16} /> Tienes {porFirmar.length === 1 ? 'un certificado' : porFirmar.length + ' certificados'} por firmar</h4>
+          {porFirmar.map(c => <div key={c.id} className="cx-row"><Persona nombre={c.snapshot?.nombre} sub={`${c.consecutivo} · ${ETQ_VINC[c.snapshot?.tipo_vinculacion]} · ${c.snapshot?.cargo}`} /><button className="cx-b pri" onClick={() => setFirmando(c)}>Revisar y firmar</button></div>)}</div>}
+        {gestion && <div className="cx-tabs">{[['cert', 'Certificados', emitidos.length], ['personal', 'Personal', vincs.length], ...(admin ? [['firmantes', 'Firmantes', firmantes.length]] : [])].map(([k, t, c]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{t}<em>{c}</em></button>)}</div>}
+        {!gestion && <div style={{ marginBottom: 18 }}>
+          <div className="cx-sec" style={{ marginTop: 0 }}>Mi vinculación</div>
           {!mias.length ? <Vacio ic="cert" t="Aún no tienes una vinculación registrada" d="Talento Humano debe registrarla para que puedas solicitar certificados." />
-            : mias.map(v => <div key={v.id} className="lnk"><span><b>{v.cargo}</b> · {ETQ_VINC[v.tipo_vinculacion]}<small>{periodoV(v)}</small></span><button className="btn" disabled={certs.some(c => c.vinculacion_id === v.id && c.estado === 'solicitado')} onClick={() => solicitar(v)}>{certs.some(c => c.vinculacion_id === v.id && c.estado === 'solicitado') ? 'Solicitud en trámite' : 'Solicitar certificado'}</button></div>)}
-          <h3 className="gt">Mis certificados</h3></div>}
-        {gestion && tab === 'cert' && solicitudes.length > 0 && <div><h3 className="gt">Solicitudes por atender ({solicitudes.length})</h3>{solicitudes.map(c => <div key={c.id} className="lnk"><span><b>{vinc(c.vinculacion_id)?.nombre}</b> · {vinc(c.vinculacion_id)?.cargo}<small>{fecha(c.created_at)}{c.nota ? ' · ' + c.nota : ''}</small></span><button className="btn" onClick={() => setEmitir({ sol: c })}>Generar</button></div>)}</div>}
+            : mias.map(v => { const pendiente = certs.some(c => c.vinculacion_id === v.id && c.estado === 'solicitado'); return <div key={v.id} className="cx-file"><span className="cx-av" style={{ background: '#2338d8' }}><Ico n="cert" size={17} /></span><div><b>{v.cargo}</b><small>{ETQ_VINC[v.tipo_vinculacion]} · {periodoV(v)}</small></div><button className={'cx-b' + (pendiente ? '' : ' pri')} disabled={pendiente} onClick={() => solicitar(v)}>{pendiente ? 'Solicitud en trámite' : 'Solicitar certificado'}</button></div> })}
+          <div className="cx-sec">Mis certificados</div></div>}
+        {gestion && tab === 'cert' && solicitudes.length > 0 && <div className="cx-callout"><h4><Ico n="inbox" size={16} /> Solicitudes por atender ({solicitudes.length})</h4>
+          {solicitudes.map(c => <div key={c.id} className="cx-row"><Persona nombre={vinc(c.vinculacion_id)?.nombre} sub={`${vinc(c.vinculacion_id)?.cargo || ''} · ${fecha(c.created_at)}${c.nota ? ' · ' + c.nota : ''}`} /><button className="cx-b pri" onClick={() => setEmitir({ sol: c })}>Generar</button></div>)}</div>}
         {(!gestion || tab === 'cert') && <>
-          {gestion && <div className="buscar" style={{ margin: '10px 0' }}><Ico n="search" size={16} /><input placeholder="Buscar por nombre o consecutivo" value={q} onChange={e => setQ(e.target.value)} /></div>}
+          {gestion && <div className="cx-search"><Ico n="search" size={16} /><input placeholder="Buscar por nombre o consecutivo" value={q} onChange={e => setQ(e.target.value)} /></div>}
           {!lista.length ? <Vacio ic="cert" t="Aún no hay certificados" d={gestion ? 'Genera el primero con «Nuevo certificado».' : 'Cuando Talento Humano emita tu certificado aparecerá aquí.'} />
-            : <div className="tabla-w"><table><thead><tr><th>Certificado</th><th>Persona</th><th>Estado</th><th>Expedido</th><th /></tr></thead><tbody>
-              {lista.map(c => <tr key={c.id}><td><b>{c.consecutivo}</b><small>{ETQ_VINC[c.snapshot?.tipo_vinculacion]}</small></td><td>{c.snapshot?.nombre}<small>{c.snapshot?.cargo}</small></td>
-                <td><span className={'est ' + clsCert(c.estado)} style={{ marginLeft: 0 }}>{ETQ_CERT[c.estado]}</span>{c.estado === 'firmado' && <small>{c.origen_firma === 'app' ? 'En la página' : 'Firma externa'} · {fecha(c.firmado_at)}</small>}{c.estado === 'pendiente_firma' && <small>Firma: {c.snapshot?.firmante?.nombre}</small>}{c.estado === 'anulado' && <small>{c.anulado_motivo}</small>}</td>
+            : <div className="cx-tw"><table className="cx-t"><thead><tr><th>Certificado</th><th>Persona</th><th>Estado</th><th>Expedido</th><th /></tr></thead><tbody>
+              {lista.map(c => <tr key={c.id}>
+                <td><span className="cx-code">{c.consecutivo}</span><small>{c.codigo ? 'Código ' + formatoCodigo(c.codigo) : ''}</small></td>
+                <td><Persona nombre={c.snapshot?.nombre} sub={c.snapshot?.cargo} /><div style={{ marginTop: 5 }}><PillV t={c.snapshot?.tipo_vinculacion} /></div></td>
+                <td><EstadoCert e={c.estado} />{c.estado === 'firmado' && <small>{c.origen_firma === 'app' ? 'En la página' : 'Firma externa'} · {fecha(c.firmado_at)}</small>}{c.estado === 'pendiente_firma' && <small>Firma: {c.snapshot?.firmante?.nombre}</small>}{c.estado === 'anulado' && <small>{c.anulado_motivo}</small>}</td>
                 <td>{c.snapshot?.fecha_expedicion ? fecha(c.snapshot.fecha_expedicion + 'T12:00:00') : '—'}</td>
-                <td style={{ whiteSpace: 'nowrap' }}>
-                  {c.estado === 'firmado' && <><button className="chip si" onClick={() => setVer({ c, firmado: true })}>Ver</button> <button className="chip" onClick={() => bajarCert(c, true)}>Descargar firmado</button> </>}
-                  {c.estado === 'pendiente_firma' && gestion && <><button className="chip si" onClick={() => setVer({ c, firmado: false })}>Ver</button> <button className="chip" onClick={() => bajarCert(c, false)}>Descargar para firmar</button> <button className="chip" onClick={() => setSubiendo(c)}>Subir firmado</button> </>}
-                  {c.estado === 'pendiente_firma' && c.firmante_user === perfil.id && <button className="btn" onClick={() => setFirmando(c)}>Firmar</button>}
-                  {gestion && c.codigo && c.estado !== 'anulado' && <button className="chip" onClick={() => copiar(c)}>Enlace de verificación</button>}
-                  {gestion && c.estado !== 'anulado' && <> <button className="chip no" onClick={() => anular(c)}>Anular</button></>}</td></tr>)}</tbody></table></div>}</>}
+                <td><div className="cx-acts">
+                  {c.estado === 'pendiente_firma' && c.firmante_user === perfil.id && <button className="cx-b pri" onClick={() => setFirmando(c)}>Firmar</button>}
+                  {c.estado === 'firmado' && <><button className="cx-b" onClick={() => setVer({ c, firmado: true })}>Ver</button><button className="cx-b" onClick={() => bajarCert(c, true)}>Descargar</button></>}
+                  {c.estado === 'pendiente_firma' && gestion && <button className="cx-b" onClick={() => setVer({ c, firmado: false })}>Ver</button>}
+                  {gestion && c.estado !== 'anulado' && <Menu>
+                    {c.estado === 'pendiente_firma' && <button onClick={() => bajarCert(c, false)}>Descargar para firmar</button>}
+                    {c.estado === 'pendiente_firma' && <button onClick={() => setSubiendo(c)}>Subir versión firmada</button>}
+                    {c.codigo && <button onClick={() => copiar(c)}>Copiar enlace de verificación</button>}
+                    <button className="rojo" onClick={() => anular(c)}>Anular certificado</button></Menu>}</div></td></tr>)}</tbody></table></div>}</>}
         {gestion && tab === 'personal' && <div>
-          <div className="head" style={{ margin: '4px 0 8px' }}><p className="muted">Cada persona (con o sin cuenta) tiene una vinculación por contrato o periodo.</p><button className="btn ghost" onClick={() => setFormV({})}>+ Nueva vinculación</button></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14, flexWrap: 'wrap' }}><p className="muted" style={{ margin: 0 }}>Cada persona (con o sin cuenta) tiene una vinculación por contrato o periodo.</p><button className="btn ghost" onClick={() => setFormV({})}>+ Nueva vinculación</button></div>
           {!vincs.length ? <Vacio ic="users" t="Aún no hay vinculaciones" d="Registra a la primera persona para poder certificarla." />
-            : <div className="tabla-w"><table><thead><tr><th>Persona</th><th>Tipo</th><th>Cargo / rol</th><th>Periodo</th><th /></tr></thead><tbody>
-              {vincs.map(v => <tr key={v.id}><td>{v.nombre}<small>{usuarios.find(u => u.id === v.user_id) ? 'Con cuenta' : 'Sin cuenta'}</small></td><td><span className={'est ' + (v.tipo_vinculacion === 'empleado' ? '' : 'revision')} style={{ marginLeft: 0 }}>{ETQ_VINC[v.tipo_vinculacion]}</span></td><td>{v.cargo}</td><td>{periodoV(v)}</td>
-                <td style={{ whiteSpace: 'nowrap' }}><button className="chip si" onClick={() => setEmitir({ v })}>Certificado</button> <button className="chip si" onClick={() => setContrato(v)}>Contrato</button> <button className="chip" onClick={() => setFormV(v)}>Editar</button></td></tr>)}</tbody></table></div>}</div>}
+            : <div className="cx-tw"><table className="cx-t"><thead><tr><th>Persona</th><th>Tipo</th><th>Periodo</th><th /></tr></thead><tbody>
+              {vincs.map(v => <tr key={v.id}><td><Persona nombre={v.nombre} sub={`${v.cargo} · ${usuarios.find(u => u.id === v.user_id) ? 'Con cuenta' : 'Sin cuenta'}`} /></td><td><PillV t={v.tipo_vinculacion} /><small>{v.modalidad || ''}</small></td>
+                <td>{periodoV(v)}</td>
+                <td><div className="cx-acts"><button className="cx-b" onClick={() => setEmitir({ v })}>Certificado</button><button className="cx-b" onClick={() => setContrato(v)}>Contrato</button><button className="cx-b" onClick={() => setFormV(v)}>Editar</button></div></td></tr>)}</tbody></table></div>}</div>}
         {admin && tab === 'firmantes' && <FirmantesCert firmantes={firmantes} onChange={cargar} />}
       </>}
       {formV && <FormVinculacion v={formV.id ? formV : null} usuarios={usuarios} onClose={() => setFormV(null)} onChange={cargar} />}
       {emitir && <EmitirCert vincs={vincs} v0={emitir.v} sol={emitir.sol} firmantes={firmantes} onClose={() => setEmitir(null)} onListo={alListo} />}
       {listo && <VisorCert titulo={`${listo.c.consecutivo} · listo para firmar`} bytes={listo.bytes} onClose={() => setListo(null)}>
-        <button className="btn ghost" onClick={() => descargarBytes(listo.bytes, nombreArchivoCertificado(listo.c.snapshot, listo.c.consecutivo, false))}>Descargar para firmar</button>
-        {listo.c.firmante_user === perfil.id ? <button className="btn" onClick={() => { setFirmando(listo.c); setListo(null) }}>Firmar ahora</button> : <button className="btn" onClick={() => { setSubiendo(listo.c); setListo(null) }}>Subir versión firmada</button>}</VisorCert>}
+        <button className="cx-b" onClick={() => descargarBytes(listo.bytes, nombreArchivoCertificado(listo.c.snapshot, listo.c.consecutivo, false))}>Descargar para firmar</button>
+        {listo.c.firmante_user === perfil.id ? <button className="cx-b pri" onClick={() => { setFirmando(listo.c); setListo(null) }}>Firmar ahora</button> : <button className="cx-b pri" onClick={() => { setSubiendo(listo.c); setListo(null) }}>Subir versión firmada</button>}</VisorCert>}
       {firmando && <FirmarCert c={firmando} onClose={() => setFirmando(null)} onListo={() => { setFirmando(null); toast.ok('Certificado firmado'); cargar() }} />}
       {subiendo && <SubirFirmado c={subiendo} onClose={() => setSubiendo(null)} onListo={() => { setSubiendo(null); toast.ok('Certificado marcado como firmado'); cargar() }} />}
       {ver && <VisorCert titulo={ver.c.consecutivo} path={ver.firmado ? ver.c.path_firmado : ver.c.path_pdf} onClose={() => setVer(null)} />}
@@ -2878,21 +2961,26 @@ function VerificarCertificado({ codigo }) {
   }, [])
   useEffect(() => { if (codigo) buscar(codigo) }, [codigo, buscar])
   const comparar = async file => { if (!file) return; const h = await sha256(await file.arrayBuffer()); setCmp(h === r?.hash_pdf) }
-  const estado = r?.estado, valido = estado === 'firmado'
+  const estado = r?.estado, valido = estado === 'firmado', anulado = estado === 'anulado'
+  const F = t => fecha(t + 'T12:00:00')
   return (
     <PubLayout>
-      <h2>Verificar certificado</h2>
-      <p className="muted">Escribe el código impreso en el certificado (o escanea su QR) para confirmar que fue expedido por Ecogis Geomatic S.A.S.</p>
-      <div className="lnk"><input placeholder="Código de 10 caracteres" maxLength={11} value={cod} onChange={e => setCod(e.target.value.toUpperCase())} /><button className="btn" onClick={() => buscar(cod)} disabled={carg}>Verificar</button></div>
-      {r?.error && <p className="msg">{r.error}</p>}
-      {r && !r.error && <div className={'cert-res ' + (valido ? 'ok' : 'mal')}>
-        <b>{valido ? 'Certificado auténtico y firmado' : estado === 'anulado' ? 'Certificado ANULADO' : 'Certificado emitido, pendiente de firma'}</b>
-        <div className="kv"><span>Consecutivo</span><b>{r.consecutivo}</b></div><div className="kv"><span>Titular</span><b>{r.nombre}</b></div><div className="kv"><span>Documento</span><b>{r.documento}</b></div>
-        <div className="kv"><span>Vinculación</span><b>{ETQ_VINC[r.tipo_vinculacion]} · {r.cargo}</b></div><div className="kv"><span>Periodo</span><b>{fecha(r.fecha_inicio + 'T12:00:00')} → {r.fecha_fin ? fecha(r.fecha_fin + 'T12:00:00') : 'vigente'}</b></div>
-        <div className="kv"><span>Expedido el</span><b>{fecha(r.fecha_expedicion + 'T12:00:00')}</b></div><div className="kv"><span>Firma</span><b>{r.firmante}, {r.firmante_cargo}</b></div>
-        {r.firmado_at && <div className="kv"><span>Firmado</span><b>{new Date(r.firmado_at).toLocaleString('es-CO')}</b></div>}
-        {r.hash_pdf && <div style={{ marginTop: 12 }}><label className="et">¿Tienes el PDF? Súbelo y comprobamos que no fue alterado<input type="file" accept="application/pdf" onChange={e => comparar(e.target.files[0])} /></label>
-          {cmp === true && <p className="msg ok">El archivo es idéntico al original firmado.</p>}{cmp === false && <p className="msg">El archivo NO coincide con el original firmado. Puede haber sido modificado o ser otra versión.</p>}</div>}
+      <div className="cx-ver">
+        <h2>Verificación de certificados</h2>
+        <p className="muted">Escribe el código impreso en el certificado (o escanea su QR) para confirmar que fue expedido por Ecogis Geomatic S.A.S.</p>
+        <div className="cx-codebox"><input placeholder="CÓDIGO" maxLength={11} value={cod} onChange={e => setCod(e.target.value.toUpperCase())} onKeyDown={e => e.key === 'Enter' && buscar(cod)} /><button className="btn" onClick={() => buscar(cod)} disabled={carg}>{carg ? 'Verificando…' : 'Verificar'}</button></div>
+      </div>
+      {r?.error && <div className="cx-alert">{r.error}</div>}
+      {r && !r.error && <div className="cx-ver">
+        <div className={'cx-ver-ic ' + (valido ? '' : anulado ? 'bad' : 'wait')}><Ico n={valido ? 'okc' : 'alert'} size={34} /></div>
+        <h2>{valido ? 'Certificado auténtico' : anulado ? 'Certificado anulado' : 'Certificado pendiente de firma'}</h2>
+        <p className="muted">{valido ? 'Este documento fue expedido y firmado por Ecogis Geomatic S.A.S.' : anulado ? 'Este certificado fue anulado y ya no tiene validez.' : 'El certificado fue emitido, pero aún no tiene la firma.'}</p>
+        <dl className="cx-dl"><dt>Consecutivo</dt><dd>{r.consecutivo}</dd><dt>Titular</dt><dd>{r.nombre}</dd><dt>Documento</dt><dd>{r.documento}</dd><dt>Vinculación</dt><dd>{ETQ_VINC[r.tipo_vinculacion]} · {r.cargo}</dd>
+          <dt>Periodo</dt><dd>{F(r.fecha_inicio)} → {r.fecha_fin ? F(r.fecha_fin) : 'vigente'}</dd><dt>Expedido el</dt><dd>{F(r.fecha_expedicion)}</dd><dt>Firma</dt><dd>{r.firmante}<br /><span className="muted" style={{ fontWeight: 400 }}>{r.firmante_cargo}</span></dd>
+          {r.firmado_at && <><dt>Firmado</dt><dd>{new Date(r.firmado_at).toLocaleString('es-CO')}</dd></>}</dl>
+        {r.hash_pdf && <div style={{ marginTop: 18, textAlign: 'left' }}><div className="cx-sec">Comprobar el archivo</div><p className="cx-hint">¿Tienes el PDF? Súbelo y comprobamos que no fue alterado.</p>
+          <label className="cx-slot"><input type="file" accept="application/pdf" onChange={e => comparar(e.target.files[0])} /><span className="cx-ft">PDF</span><div><b>Subir el PDF del certificado</b><small>El archivo no se guarda: solo se compara su huella digital.</small></div><span className="cx-b">Elegir</span></label>
+          {cmp === true && <div className="cx-alert ok">El archivo es idéntico al original firmado.</div>}{cmp === false && <div className="cx-alert">El archivo NO coincide con el original firmado. Puede haber sido modificado o ser otra versión.</div>}</div>}
       </div>}
     </PubLayout>
   )
