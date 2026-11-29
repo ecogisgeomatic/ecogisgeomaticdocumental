@@ -2602,3 +2602,43 @@ table.cx-t { border-collapse: separate; border-spacing: 0; width: 100%; }
 @media (max-width: 640px) { .cx-opts, .cx-sum { grid-template-columns: 1fr; } .cx-dl { grid-template-columns: 1fr; } .cx-dl dt { border-bottom: 0; padding-bottom: 0; } .cx-kpi b { font-size: 19px; } }
 
 .cx-ver { max-width: 680px; margin-left: auto; margin-right: auto; }
+
+/* ===== iPhone y iPad: zona segura (barra de estado con la hora, notch e indicador de inicio) ===== */
+:root {
+  --sat: env(safe-area-inset-top, 0px);
+  --sab: env(safe-area-inset-bottom, 0px);
+  --sal: env(safe-area-inset-left, 0px);
+  --sar: env(safe-area-inset-right, 0px);
+}
+
+/* Franja azul bajo la barra de estado: la hora y la batería (blancas) se leen sobre ella */
+body.con-banda::before {
+  content: '';
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: var(--sat);
+  background: var(--az);
+  z-index: 500;
+  pointer-events: none;
+}
+
+.shell {
+  box-sizing: border-box;
+  height: 100vh;
+  height: 100dvh;
+  padding: var(--sat) var(--sar) 0 var(--sal);
+}
+
+.app { min-height: 100dvh; }
+.top { padding-top: calc(12px + var(--sat)); }
+
+.modal { padding: calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal)); }
+.pv { height: calc(100dvh - 32px - var(--sat) - var(--sab)); max-height: 92vh; }
+.dlg.cx-dlg { max-height: calc(100dvh - 32px - var(--sat) - var(--sab)); }
+
+@media (max-width: 960px) {
+  .sidenav { box-sizing: border-box; padding-top: var(--sat); padding-bottom: var(--sab); }
+  .content { padding-bottom: calc(16px + var(--sab)); }
+}
