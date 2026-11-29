@@ -1,5 +1,5 @@
-const V = 'geoteca-v3'
-const SHELL = ['/', '/icon-192.png', '/manifest.webmanifest', '/logo-blanco.svg']
+const V = 'geoteca-v4'
+const SHELL = ['/', '/icon-192.png', '/favicon.svg', '/manifest.webmanifest', '/logo-blanco.svg']
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()))
