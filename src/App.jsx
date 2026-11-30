@@ -841,19 +841,20 @@ function PoliticaPublica() {
   )
 }
 
-function ConsentimientoDatos({ acepta, onChange }) {
+function ConsentimientoDatos({ acepta, onChange, finalidad = 'seleccion' }) {
+  const pq = finalidad === 'pqrs'
   return (
     <div className="hv-consent">
       <div className="hv-consent-h"><span><Ico n="shield" size={20} /></span><div><b>Tratamiento de tus datos personales</b><small>Ley 1581 de 2012 · {POLITICA.codigo} · versión {POLITICA.version}</small></div></div>
       <ul>
         <li><b>Responsable:</b> {EMPRESA.razon} (NIT {EMPRESA.nit}).</li>
-        <li><b>Para qué:</b> evaluar tu perfil, contactarte sobre oportunidades laborales y, si eres seleccionado o seleccionada, formalizar tu vinculación.</li>
+        <li><b>Para qué:</b> {pq ? 'recibir, gestionar y responder tu solicitud, y conservar la trazabilidad de la atención.' : 'evaluar tu perfil, contactarte sobre oportunidades laborales y, si eres seleccionado o seleccionada, formalizar tu vinculación.'}</li>
         <li><b>Tus derechos:</b> conocer, actualizar, rectificar y suprimir tus datos y revocar esta autorización, escribiendo a <b>{POLITICA.canal}</b>.</li>
-        <li><b>Datos sensibles:</b> son opcionales; por favor no los incluyas en tu hoja de vida.</li>
+        <li><b>Datos sensibles:</b> son opcionales; por favor no los incluyas {pq ? 'en tu solicitud.' : 'en tu hoja de vida.'}</li>
       </ul>
       <div style={{ margin: '4px 0 12px' }}><LeerPolitica>Leer la política completa (PDF)</LeerPolitica></div>
       <label className={'cx-check' + (acepta ? ' on' : '')}><input type="checkbox" checked={acepta} onChange={e => onChange(e.target.checked)} /><span><b>Autorizo el tratamiento de mis datos personales *</b>
-        <small>Autorizo de manera previa, expresa e informada a {EMPRESA.razon}, NIT {EMPRESA.nit}, para que recolecte, almacene, use, circule, transmita y suprima mis datos personales y mi hoja de vida, conforme a su Política de Tratamiento de Datos Personales, para los procesos de selección y para contactarme sobre oportunidades laborales. Sé que puedo conocer, actualizar, rectificar y suprimir mis datos y revocar esta autorización en cualquier momento.</small></span></label>
+        <small>Autorizo de manera previa, expresa e informada a {EMPRESA.razon}, NIT {EMPRESA.nit}, para que recolecte, almacene, use, circule, transmita y suprima mis datos personales{pq ? '' : ' y mi hoja de vida'}, conforme a su Política de Tratamiento de Datos Personales, para {pq ? 'recibir, gestionar y responderme esta solicitud.' : 'los procesos de selección y para contactarme sobre oportunidades laborales.'} Sé que puedo conocer, actualizar, rectificar y suprimir mis datos y revocar esta autorización en cualquier momento.</small></span></label>
     </div>
   )
 }
@@ -930,7 +931,7 @@ function EmpleoPublico() {
   const [ok, setOk] = useState(false)
   return (
     <PubLayout plano>
-      {ok ? <div className="hv-card hv-ok"><div className="hv-ok-ic"><Ico n="okc" size={34} /></div><h2>¡Recibimos tu hoja de vida!</h2><p className="muted">Gracias por tu interés en {EMPRESA.razon} Si tu perfil se ajusta a una oportunidad, te contactaremos por correo o WhatsApp. Puedes escribirnos a {EMPRESA.correo} para actualizar o eliminar tus datos cuando quieras.</p></div> : <>
+      {ok ? <div className="hv-card hv-ok"><div className="hv-ok-ic"><Ico n="okc" size={34} /></div><h2>¡Recibimos tu hoja de vida!</h2><p className="muted">Gracias por tu interés en Ecogis Geomatic S.A.S. Si tu perfil se ajusta a una oportunidad, te contactaremos por correo o WhatsApp. Puedes escribirnos a {EMPRESA.correo} para actualizar o eliminar tus datos cuando quieras.</p></div> : <>
         <div className="hv-hero">
           <h2>Trabaja con Ecogis Geomatic</h2>
           <p>Hacemos levantamientos topográficos y geodésicos, fotogrametría con drones, sistemas de información geográfica, percepción remota y cartografía. Déjanos tu hoja de vida y te tendremos en cuenta para nuestros próximos proyectos.</p>
@@ -1781,32 +1782,80 @@ function EncuestaPublica({ token }) {
   )
 }
 
+// ================= PQRS: formulario público y bandeja interna =================
+const INFO_TIPO_Q = { peticion: 'Solicitar información, un documento o un servicio.', queja: 'Inconformidad con la atención de una persona de la empresa.', reclamo: 'Inconformidad con un servicio o producto recibido.', sugerencia: 'Una idea para mejorar lo que hacemos.' }
+const ESTILO_Q = { recibida: 'info', en_tramite: 'wait', respondida: 'ok', cerrada: '' }
+const ESTILO_TIPO_Q = { peticion: 'azul', queja: 'amar', reclamo: 'rojo', sugerencia: 'teal' }
+const TipoQ = ({ t }) => <span className={'cx-pill ' + ESTILO_TIPO_Q[t]}>{TIPO_Q[t]}</span>
+const EstadoQ = ({ e }) => <span className={'cx-st ' + ESTILO_Q[e]}>{EST_Q[e]}</span>
+const plazoQ = x => {
+  if (['respondida', 'cerrada'].includes(x.estado)) return ['', '—']
+  const d = Math.floor((new Date(x.fecha_limite + 'T23:59:59') - Date.now()) / 864e5)
+  return d < 0 ? ['bad', `Vencida hace ${-d} d`] : d === 0 ? ['wait', 'Vence hoy'] : [d <= 3 ? 'wait' : 'ok', `${d} día${d === 1 ? '' : 's'}`]
+}
+const PASOS_Q = ['recibida', 'en_tramite', 'respondida', 'cerrada']
+const FORM_Q = { tipo: 'peticion', nombre: '', documento: '', email: '', telefono: '', asunto: '', mensaje: '', acepta: false, hp: '' }
+
 function PqrsPublica() {
-  const [f, setF] = useState({ tipo: 'peticion', nombre: '', documento: '', email: '', telefono: '', asunto: '', mensaje: '', acepta: false, hp: '' })
-  const [res, setRes] = useState(null), [msg, setMsg] = useState(''), [cr, setCr] = useState(''), [ce, setCe] = useState(''), [est, setEst] = useState(null)
-  const set = k => e => setF({ ...f, [k]: e.target.value })
+  const [f, setF] = useState(FORM_Q), [res, setRes] = useState(null), [msg, setMsg] = useState(''), [env, setEnv] = useState(false), [copiado, setCopiado] = useState(false)
+  const [cr, setCr] = useState(''), [ce, setCe] = useState(''), [est, setEst] = useState(null), [cons, setCons] = useState(false)
+  const set = k => e => setF(x => ({ ...x, [k]: e.target.value }))
   const enviar = async e => {
     e.preventDefault(); setMsg('')
+    if (!f.acepta) return setMsg('Debes autorizar el tratamiento de tus datos personales para radicar tu solicitud.')
+    setEnv(true)
     const { data, error } = await supabase.rpc('radicar_pqrs', { p_tipo: f.tipo, p_nombre: f.nombre, p_documento: f.documento || null, p_email: f.email, p_telefono: f.telefono || null, p_asunto: f.asunto, p_mensaje: f.mensaje, p_acepta: f.acepta, p_hp: f.hp })
-    if (error) return setMsg(error.message); setRes(data)
+    setEnv(false); if (error) return setMsg(error.message)
+    try { await supabase.rpc('registrar_autorizacion', { p_nombre: f.nombre, p_email: f.email, p_documento: f.documento || null, p_finalidad: 'pqrs', p_version: POLITICA.version, p_origen: 'formulario_pqrs' }) } catch { /* sin constancia */ }
+    setRes(data); window.scrollTo({ top: 0, behavior: 'smooth' })
   }
-  const consultar = async () => { const { data, error } = await supabase.rpc('consultar_pqrs', { p_radicado: cr, p_email: ce }); setEst(error ? { error: error.message } : data || { error: 'No encontramos una solicitud con esos datos.' }) }
+  const consultar = async () => {
+    if (!cr.trim() || !ce.trim()) return setEst({ error: 'Escribe el número de radicado y el correo con el que radicaste.' })
+    setCons(true); const { data, error } = await supabase.rpc('consultar_pqrs', { p_radicado: cr, p_email: ce }); setCons(false)
+    setEst(error ? { error: error.message } : data || { error: 'No encontramos una solicitud con esos datos. Revisa el radicado y el correo.' })
+  }
+  const idx = est && !est.error ? PASOS_Q.indexOf(est.estado) : -1
   return (
-    <PubLayout>
-      {res ? <div className="vacio"><b>Solicitud recibida</b><p>Tu número de radicado es <b>{res.radicado}</b>. Guárdalo para consultar el estado.</p><p>Fecha límite de respuesta: {fecha(res.fecha_limite)}</p></div> : <>
-        <h2>Peticiones, quejas, reclamos y sugerencias</h2><p className="muted">Ecogis Geomatic S.A.S. te responderá al correo que escribas.</p>
-        <form onSubmit={enviar} className="auth-box" style={{ boxShadow: 'none', padding: 0, width: '100%' }}>
-          <label className="et">Tipo<select value={f.tipo} onChange={set('tipo')}>{Object.entries(TIPO_Q).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-          <input placeholder="Nombre completo" required value={f.nombre} onChange={set('nombre')} /><input placeholder="Documento de identidad (opcional)" value={f.documento} onChange={set('documento')} />
-          <input type="email" placeholder="Correo electrónico" required value={f.email} onChange={set('email')} /><input placeholder="Teléfono (opcional)" value={f.telefono} onChange={set('telefono')} />
-          <input placeholder="Asunto" required value={f.asunto} onChange={set('asunto')} /><textarea rows={5} placeholder="Cuéntanos con detalle" required value={f.mensaje} onChange={set('mensaje')} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }} />
+    <PubLayout plano>
+      {res ? <div className="hv-card hv-ok"><div className="hv-ok-ic"><Ico n="okc" size={34} /></div><h2>Solicitud radicada</h2><p className="muted">Guarda este número: lo necesitas para consultar el estado de tu solicitud.</p>
+        <div className="pq-rad"><span>{res.radicado}</span><button type="button" className="cx-b" onClick={async () => { try { await navigator.clipboard.writeText(res.radicado); setCopiado(true) } catch { /* sin portapapeles */ } }}>{copiado ? 'Copiado' : 'Copiar'}</button></div>
+        <p>Fecha límite de respuesta: <b>{fecha(res.fecha_limite + 'T12:00:00')}</b></p><p className="muted">Te responderemos al correo que registraste.</p>
+        <button type="button" className="btn ghost" onClick={() => { setRes(null); setF(FORM_Q); setCopiado(false) }}>Radicar otra solicitud</button></div> : <>
+        <div className="hv-hero">
+          <h2>Peticiones, quejas, reclamos y sugerencias</h2>
+          <p>Tu opinión nos ayuda a mejorar. Cuéntanos qué necesitas y Ecogis Geomatic S.A.S. te responderá al correo que escribas.</p>
+          <div className="hv-tags"><span>Número de radicado</span><span>Fecha límite de respuesta</span><span>Consulta de estado en línea</span></div>
+          <div style={{ marginTop: 16 }}><a className="cx-b" href="#consulta" style={{ background: 'rgba(255,255,255,.95)' }}>Ya radiqué: consultar el estado</a></div>
+        </div>
+        <form onSubmit={enviar}>
+          <section className="hv-card"><h3><i>1</i>¿Qué tipo de solicitud es?</h3>
+            <div className="cx-opts pq-tipos">{Object.entries(TIPO_Q).map(([k, v]) => <button type="button" key={k} className={'cx-opt' + (f.tipo === k ? ' on' : '')} aria-pressed={f.tipo === k} onClick={() => setF(x => ({ ...x, tipo: k }))}><b>{v}</b><small>{INFO_TIPO_Q[k]}</small></button>)}</div></section>
+          <section className="hv-card"><h3><i>2</i>Tus datos</h3>
+            <div className="frm">
+              <label>Nombre completo *<input required autoComplete="name" value={f.nombre} onChange={set('nombre')} /></label><label>Documento de identidad (opcional)<input inputMode="numeric" value={f.documento} onChange={set('documento')} /></label>
+              <label>Correo electrónico *<input type="email" required autoComplete="email" value={f.email} onChange={set('email')} /></label><label>Teléfono (opcional)<input type="tel" autoComplete="tel" value={f.telefono} onChange={set('telefono')} /></label>
+            </div></section>
+          <section className="hv-card"><h3><i>3</i>Tu solicitud</h3>
+            <div className="frm">
+              <label className="et2">Asunto *<input required maxLength={200} value={f.asunto} onChange={set('asunto')} placeholder="Resume en una frase de qué se trata" /></label>
+              <label className="et2">Cuéntanos con detalle *<textarea required rows={6} maxLength={5000} value={f.mensaje} onChange={set('mensaje')} placeholder="Describe lo ocurrido o lo que necesitas: fechas, proyecto, personas involucradas y lo que esperas de nosotros." /></label>
+            </div><div className="pq-cuenta">{f.mensaje.length} / 5000</div>
+            <p className="cx-hint" style={{ marginBottom: 0 }}>Por favor no incluyas datos sensibles (salud, religión, afiliación política) ni copias de documentos de identidad.</p></section>
           <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.hp} onChange={set('hp')} />
-          <label className="chk"><input type="checkbox" checked={f.acepta} onChange={e => setF({ ...f, acepta: e.target.checked })} /> Autorizo a Ecogis Geomatic S.A.S. a tratar mis datos personales para gestionar esta solicitud, conforme a la Ley 1581 de 2012 y a su política de tratamiento de datos.</label>
-          <div style={{ margin: '-2px 0 6px 25px' }}><LeerPolitica>Leer la política de tratamiento de datos</LeerPolitica></div>
-          {msg && <p className="msg">{msg}</p>}<button className="btn">Enviar solicitud</button></form>
-        <h3 className="gt">¿Ya radicaste una solicitud?</h3>
-        <div className="lnk"><input placeholder="Radicado (ej. PQRS-2026-0001)" value={cr} onChange={e => setCr(e.target.value)} /><input type="email" placeholder="Tu correo" value={ce} onChange={e => setCe(e.target.value)} /><button className="btn ghost" onClick={consultar}>Consultar</button></div>
-        {est && (est.error ? <p className="msg">{est.error}</p> : <div className="com"><b>{est.radicado}</b> · {TIPO_Q[est.tipo]} · {EST_Q[est.estado]}<small>Fecha límite: {fecha(est.fecha_limite)}</small>{est.respuesta && <p><b>Respuesta:</b> {est.respuesta}</p>}</div>)}</>}
+          <section className="hv-card"><h3><i>4</i>Autorización de datos</h3><ConsentimientoDatos finalidad="pqrs" acepta={f.acepta} onChange={v => setF(x => ({ ...x, acepta: v }))} /></section>
+          {msg && <div className="cx-alert">{msg}</div>}
+          <div className="hv-envio"><p className="muted" style={{ margin: 0, fontSize: 12.5 }}>Al radicar recibirás un número para consultar el estado.</p><button className="btn" disabled={env}>{env ? 'Enviando…' : 'Enviar solicitud'}</button></div>
+        </form>
+        <section className="hv-card" id="consulta"><h3><i><Ico n="search" size={14} /></i>Consulta el estado de tu solicitud</h3>
+          <div className="frm"><label>Número de radicado<input placeholder="PQRS-2026-0001" value={cr} onChange={e => setCr(e.target.value.toUpperCase())} /></label><label>Correo con el que radicaste<input type="email" value={ce} onChange={e => setCe(e.target.value)} onKeyDown={e => e.key === 'Enter' && consultar()} /></label></div>
+          <div style={{ marginTop: 12 }}><button type="button" className="btn ghost" disabled={cons} onClick={consultar}>{cons ? 'Consultando…' : 'Consultar'}</button></div>
+          {est?.error && <div className="cx-alert">{est.error}</div>}
+          {est && !est.error && <div style={{ marginTop: 16 }}>
+            <div className="pq-estado"><b>{est.radicado}</b><TipoQ t={est.tipo} /><EstadoQ e={est.estado} /></div>
+            <div className="cx-flow">{PASOS_Q.map((p, i) => <div key={p} className={'cx-fs ' + (est.estado === 'cerrada' || i < idx ? 'done' : i === idx ? 'now' : '')}><i>{est.estado === 'cerrada' || i < idx ? '✓' : i + 1}</i>{EST_Q[p]}</div>)}</div>
+            <p className="muted" style={{ margin: '10px 0' }}>Fecha límite de respuesta: <b>{fecha(est.fecha_limite + 'T12:00:00')}</b></p>
+            {est.respuesta && <><div className="cx-sec">Respuesta</div><div className="cx-quote">{est.respuesta}</div></>}</div>}
+        </section></>}
     </PubLayout>
   )
 }
@@ -1830,28 +1879,48 @@ function EncuestasProyecto({ p }) {
 }
 
 function Pqrs({ perfil }) {
-  const [l, setL] = useState([]), [sel, setSel] = useState(null), [fe, setFe] = useState(''), [ok, setOk] = useState(false)
+  useCerrarMenus()
+  const [l, setL] = useState(null), [sel, setSel] = useState(null), [f, setF] = useState({ q: '', estado: '', tipo: '' }), [ok, setOk] = useState(false), [msg, setMsg] = useState('')
   const cargar = useCallback(async () => { const { data } = await supabase.from('pqrs').select('*').order('created_at', { ascending: false }); setL(data || []) }, [])
   useEffect(() => { cargar() }, [cargar])
-  if (perfil.rol !== 'admin') return <div className="panel solo"><div className="vacio">Solo los administradores gestionan las PQRS porque contienen datos personales.</div></div>
-  const pub = `${window.location.origin}/?pqrs=1`, v = l.filter(x => !fe || x.estado === fe)
+  if (perfil.rol !== 'admin') return <div className="panel solo"><Vacio ic="lock" t="Solo los administradores gestionan las PQRS" d="Contienen datos personales de los solicitantes." /></div>
+  if (l === null) return <div className="panel solo"><Esq filas={6} /></div>
+  const pub = `${window.location.origin}/?pqrs=1`, q = f.q.trim().toLowerCase(), hoy = new Date().toISOString().slice(0, 10)
+  const abiertas = l.filter(x => ['recibida', 'en_tramite'].includes(x.estado)), vencidas = abiertas.filter(x => x.fecha_limite < hoy)
+  const cerradas = l.filter(x => ['respondida', 'cerrada'].includes(x.estado) && x.respondida_at), aTiempo = cerradas.filter(x => x.respondida_at.slice(0, 10) <= x.fecha_limite)
+  const nEst = k => l.filter(x => x.estado === k).length
+  const v = l.filter(x => (!f.estado || x.estado === f.estado) && (!f.tipo || x.tipo === f.tipo) && (!q || [x.radicado, x.nombre, x.email, x.asunto].join(' ').toLowerCase().includes(q)))
   const guardar = async () => {
     const d = { estado: sel.estado, respuesta: sel.respuesta || null }; if (sel.estado === 'respondida' && !sel.respondida_at) d.respondida_at = new Date().toISOString()
-    const { error } = await supabase.from('pqrs').update(d).eq('id', sel.id); if (error) return alert(error.message)
-    registrar('Gestionó PQRS', `${sel.radicado} → ${EST_Q[sel.estado]}`); setSel(null); cargar()
+    const { error } = await supabase.from('pqrs').update(d).eq('id', sel.id); if (error) return setMsg(error.message)
+    registrar('Gestionó PQRS', `${sel.radicado} → ${EST_Q[sel.estado]}`); setSel(null); setMsg(''); cargar()
   }
   return (
-    <div className="panel solo"><div className="head"><div><h2>PQRS</h2><p className="muted">Peticiones, quejas, reclamos y sugerencias de clientes. Enlace público del formulario:</p></div>
-      <select value={fe} onChange={e => setFe(e.target.value)}><option value="">Todas</option>{Object.entries(EST_Q).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></div>
-      <div className="lnk"><input readOnly value={pub} onFocus={e => e.target.select()} /><button className="btn" onClick={async () => { await navigator.clipboard.writeText(pub); setOk(true) }}>{ok ? '¡Copiado!' : 'Copiar enlace'}</button></div>
-      {!v.length ? <Vacio ic="chat" t="No hay solicitudes" /> : <div className="tabla-w"><table><thead><tr><th>Radicado</th><th>Tipo</th><th>Solicitante</th><th>Asunto</th><th>Estado</th><th>Plazo</th></tr></thead>
-        <tbody>{v.map(x => { const [c, t] = ['respondida', 'cerrada'].includes(x.estado) ? ['verde', '—'] : semaforo(x.fecha_limite); return <tr key={x.id} className="clic" onClick={() => setSel(x)}><td>{x.radicado}</td><td>{TIPO_Q[x.tipo]}</td><td>{x.nombre}</td><td>{x.asunto}</td><td>{EST_Q[x.estado]}</td><td><span className={'sem ' + c}>{t}</span></td></tr> })}</tbody></table></div>}
-      {sel && <div className="modal" onClick={() => setSel(null)}><div className="dlg" onClick={e => e.stopPropagation()}>
-        <h3>{sel.radicado} · {TIPO_Q[sel.tipo]}</h3><p><b>{sel.nombre}</b> · {sel.email}{sel.telefono ? ' · ' + sel.telefono : ''}{sel.documento ? ' · Doc. ' + sel.documento : ''}</p>
-        <p><b>{sel.asunto}</b></p><p className="com">{sel.mensaje}</p><small>Recibida {new Date(sel.created_at).toLocaleString('es-CO')} · plazo {fecha(sel.fecha_limite)}</small>
-        <div className="frm"><label>Estado<select value={sel.estado} onChange={e => setSel({ ...sel, estado: e.target.value })}>{Object.entries(EST_Q).map(([k, x]) => <option key={k} value={k}>{x}</option>)}</select></label></div>
-        <label className="et">Respuesta<textarea rows={4} value={sel.respuesta || ''} onChange={e => setSel({ ...sel, respuesta: e.target.value })} style={{ font: 'inherit', padding: 10, border: '1px solid var(--line)', borderRadius: 8 }} /></label>
-        <div className="dact"><a className="btn ghost" href={`mailto:${sel.email}?subject=${encodeURIComponent('Respuesta a su solicitud ' + sel.radicado)}&body=${encodeURIComponent(sel.respuesta || '')}`}>Responder por correo</a><button className="btn ghost" onClick={() => setSel(null)}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></div></div></div>}
+    <div className="panel solo">
+      <div className="head"><div><h2>PQRS</h2><p className="muted">Peticiones, quejas, reclamos y sugerencias de clientes y usuarios. Contienen datos personales: acceso solo para administradores.</p></div></div>
+      <div className="cx-kpis"><Kpi ic="chat" n={l.length} t="Solicitudes recibidas" /><Kpi ic="inbox" n={abiertas.length} t="Por atender" tono="warn" /><Kpi ic="alert" n={vencidas.length} t="Con plazo vencido" tono="bad" /><Kpi ic="okc" n={cerradas.length ? Math.round((aTiempo.length / cerradas.length) * 100) + ' %' : '—'} t="Respondidas a tiempo" tono="ok" /></div>
+      <div className="cx-callout hv-link"><h4><Ico n="link" size={16} /> Formulario público de PQRS</h4>
+        <div className="hv-linkrow"><input readOnly value={pub} onFocus={e => e.target.select()} /><button className="cx-b pri" onClick={async () => { await navigator.clipboard.writeText(pub); setOk(true); toast.ok('Enlace del formulario copiado') }}>{ok ? 'Copiado' : 'Copiar enlace'}</button><a className="cx-b" href={pub} target="_blank" rel="noopener noreferrer">Abrir</a></div>
+        <small>Compártelo con tus clientes. Quien radica recibe un número y puede consultar el estado en el mismo enlace. Incluye la <LeerPolitica>política de tratamiento de datos</LeerPolitica>.</small></div>
+      <div className="hv-estados"><button className={!f.estado ? 'on' : ''} onClick={() => setF({ ...f, estado: '' })}>Todas <em>{l.length}</em></button>{Object.entries(EST_Q).map(([k, t]) => <button key={k} className={f.estado === k ? 'on' : ''} onClick={() => setF({ ...f, estado: f.estado === k ? '' : k })}>{t} <em>{nEst(k)}</em></button>)}</div>
+      <div className="hv-barra"><div className="cx-search" style={{ flex: 1, minWidth: 220, maxWidth: 'none', margin: 0 }}><Ico n="search" size={16} /><input placeholder="Buscar por radicado, nombre, correo o asunto" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} /></div>
+        <select value={f.tipo} onChange={e => setF({ ...f, tipo: e.target.value })}><option value="">Todos los tipos</option>{Object.entries(TIPO_Q).map(([k, t]) => <option key={k} value={k}>{t}</option>)}</select></div>
+      {!v.length ? <Vacio ic="chat" t={l.length ? 'Ninguna solicitud coincide' : 'Aún no hay solicitudes'} d={l.length ? 'Cambia los filtros.' : 'Cuando alguien radique una PQRS aparecerá aquí.'} />
+        : <div className="cx-tw"><table className="cx-t hv-t"><thead><tr><th>Radicado</th><th>Solicitante</th><th>Asunto</th><th>Estado</th><th>Plazo</th><th>Recibida</th></tr></thead>
+          <tbody>{v.map(x => { const [c, t] = plazoQ(x); return <tr key={x.id} className="clic" onClick={() => { setSel(x); setMsg('') }}>
+            <td><span className="cx-code">{x.radicado}</span><div style={{ marginTop: 5 }}><TipoQ t={x.tipo} /></div></td><td><Persona nombre={x.nombre} sub={x.email} /></td>
+            <td style={{ maxWidth: 280 }}><b style={{ fontWeight: 600 }}>{x.asunto}</b></td><td><EstadoQ e={x.estado} /></td><td>{c ? <span className={'cx-st ' + c}>{t}</span> : <span className="muted">—</span>}</td><td>{fecha(x.created_at)}</td></tr> })}</tbody></table></div>}
+      {sel && <Dlg ic="chat" titulo={sel.radicado} sub={`${TIPO_Q[sel.tipo]} · recibida el ${new Date(sel.created_at).toLocaleString('es-CO')} · plazo ${fecha(sel.fecha_limite + 'T12:00:00')}`} ancho={760} onClose={() => setSel(null)}
+        foot={<><a className="cx-b" style={{ marginRight: 'auto' }} href={`mailto:${sel.email}?subject=${encodeURIComponent('Respuesta a su solicitud ' + sel.radicado)}&body=${encodeURIComponent(sel.respuesta || '')}`}>Responder por correo</a><button className="btn ghost" onClick={() => setSel(null)}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></>}>
+        <div className="cx-sec">Solicitante</div>
+        <div className="hv-datos"><div><small>Nombre</small><b>{sel.nombre}</b></div><div><small>Correo</small><b>{sel.email}</b></div><div><small>Teléfono</small><b>{sel.telefono || '—'}</b></div>{sel.documento && <div><small>Documento</small><b>{sel.documento}</b></div>}</div>
+        <div className="cx-sec">Solicitud</div><p style={{ margin: '4px 0 8px', fontWeight: 600 }}>{sel.asunto}</p><div className="cx-quote">{sel.mensaje}</div>
+        {sel.acepta_datos && <div className="cx-alert ok" style={{ marginTop: 14 }}>El solicitante autorizó el tratamiento de sus datos personales el {fecha(sel.created_at)}. <LeerPolitica>Ver política</LeerPolitica></div>}
+        <div className="cx-sec">Gestión</div>
+        <div className="hv-chips">{Object.entries(EST_Q).map(([k, x]) => <button type="button" key={k} className={'hv-chip' + (sel.estado === k ? ' on' : '')} onClick={() => setSel({ ...sel, estado: k })}>{x}</button>)}</div>
+        <div className="frm" style={{ marginTop: 12 }}><label className="et2">Respuesta al solicitante<textarea rows={5} value={sel.respuesta || ''} onChange={e => setSel({ ...sel, respuesta: e.target.value })} placeholder="Escribe aquí la respuesta. El solicitante la verá al consultar su radicado." /></label></div>
+        {msg && <div className="cx-alert">{msg}</div>}
+      </Dlg>}
     </div>
   )
 }
