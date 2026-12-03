@@ -14,8 +14,11 @@ export const EMPRESA = {
 
 export const TIPOS_DOC = { CC: 'cédula de ciudadanía', CE: 'cédula de extranjería', PPT: 'Permiso por Protección Temporal (PPT)', PAS: 'pasaporte' }
 const ABREV_DOC = { CC: 'C.C. No.', CE: 'C.E. No.', PPT: 'PPT No.', PAS: 'Pasaporte No.' }
+// Para quien ejerce un cargo directivo o de representación (p. ej. representante legal) y no tiene contrato de trabajo
+export const SIN_CONTRATO = 'sin contrato de trabajo (cargo directivo)'
+export const sinContrato = m => !m || /^sin contrato/i.test(String(m))
 export const MODALIDADES = {
-  empleado: ['a término indefinido', 'a término fijo', 'por obra o labor'],
+  empleado: ['a término indefinido', 'a término fijo', 'por obra o labor', SIN_CONTRATO],
   contratista: ['prestación de servicios profesionales', 'prestación de servicios de apoyo a la gestión', 'consultoría']
 }
 export const DEDICACIONES = ['tiempo completo', 'medio tiempo', 'tiempo parcial', 'por demanda']
@@ -106,7 +109,7 @@ export const construirTexto = s => {
   const intro = (s.intro_funciones || '').trim() || (emp ? 'funciones' : 'obligaciones y actividades')
   const runs = [n(titulo), b(String(s.nombre).toUpperCase()), n(`, ${ident} con ${doc}, ${vigente ? 'se encuentra' : 'estuvo'} ${vinc} con `), b(EMPRESA.razon)]
   if (emp) {
-    runs.push(n(s.modalidad ? ` mediante contrato de trabajo ${s.modalidad}, ` : ' '), n('desempeñando el cargo de '), b(String(s.cargo).toUpperCase()))
+    runs.push(n(sinContrato(s.modalidad) ? ' ' : ` mediante contrato de trabajo ${s.modalidad}, `), n('desempeñando el cargo de '), b(String(s.cargo).toUpperCase()))
   } else {
     runs.push(n(' como contratista, mediante contrato de ' + (s.modalidad || 'prestación de servicios')))
     if (s.numero_contrato) runs.push(n(' No. '), b(s.numero_contrato))

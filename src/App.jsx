@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { supabase } from './supabase'
 import logo from './logo.svg'
-import { EMPRESA, TIPOS_DOC, MODALIDADES as MODALIDADES_VINC, DEDICACIONES, PLANTILLAS_FUNCIONES, armarSnapshot, matrizQR, generarCertificadoPdf, nombreArchivoCertificado, formatoCodigo, miles } from './certificadoPdf.js'
+import { EMPRESA, TIPOS_DOC, SIN_CONTRATO, sinContrato, MODALIDADES as MODALIDADES_VINC, DEDICACIONES, PLANTILLAS_FUNCIONES, armarSnapshot, matrizQR, generarCertificadoPdf, nombreArchivoCertificado, formatoCodigo, miles } from './certificadoPdf.js'
 import { generarContratoPdf, construirContrato, bloquesAEditable, bloquesDesdeEditable, extraPorDefecto, nombreArchivoContrato } from './contratoPdf.js'
 
 const APP = 'Portal corporativo'
@@ -795,8 +795,8 @@ const estrellas = n => '★'.repeat(n || 0) + '☆'.repeat(5 - (n || 0))
 const POLITICA = { version: '1.0', pdf: '/politica-tratamiento-datos.pdf', codigo: 'Anexo D · MO-001', canal: EMPRESA.correo }
 const DERECHOS_DATOS = [['Conocer, actualizar y rectificar', 'Acceder a tus datos y corregirlos si son inexactos o incompletos.'], ['Prueba de la autorización', 'Pedir copia de la autorización que otorgaste.'], ['Ser informado del uso', 'Saber qué uso se ha dado a tus datos.'], ['Acceso gratuito', 'Consultar tus datos sin costo.'], ['Revocar y suprimir', 'Retirar la autorización o pedir que se eliminen tus datos.'], ['Quejas ante la SIC', 'Acudir a la Superintendencia de Industria y Comercio, tras agotar el trámite con Ecogis.'], ['Autorización informada', 'Conocer las finalidades y decidir libremente.'], ['No condicionamiento', 'No estás obligado a entregar datos sensibles.']]
 
+const Card = ({ ic, t, children }) => <div className="pol-card"><h4><span><Ico n={ic} size={16} /></span>{t}</h4>{children}</div>
 function ResumenPolitica() {
-  const Card = ({ ic, t, children }) => <div className="pol-card"><h4><span><Ico n={ic} size={16} /></span>{t}</h4>{children}</div>
   return (
     <div className="pol-grid">
       <Card ic="shield" t="Quién es el responsable"><p><b>{EMPRESA.razon}</b><br />NIT {EMPRESA.nit}<br />{EMPRESA.domicilio}<br />{EMPRESA.correo} · {EMPRESA.tel}</p></Card>
@@ -860,6 +860,8 @@ function ConsentimientoDatos({ acepta, onChange, finalidad = 'seleccion' }) {
 }
 
 // ================= Formulario de hoja de vida =================
+// Importante: los componentes con campos de texto van SIEMPRE fuera de otros componentes; si no, cada tecla los recrea y se pierde el cursor.
+const SecHV = ({ interno, n, t, children }) => interno ? <><div className="cx-sec">{t}</div>{children}</> : <section className="hv-card"><h3><i>{n}</i>{t}</h3>{children}</section>
 function FormHV({ interno, onListo }) {
   const [f, setF] = useState({ nombre: '', documento: '', email: '', telefono: '', ciudad: '', titulo: '', nivel: 'Profesional', experiencia: '', area: AREAS_HV[0], herramientas: [], otras: '', dron: false, viaje: false, aspiracion: '', mensaje: '', enlace: '', acepta: false, hp: '' })
   const [file, setFile] = useState(null), [msg, setMsg] = useState(''), [env, setEnv] = useState(false)
@@ -882,38 +884,37 @@ function FormHV({ interno, onListo }) {
     try { await supabase.rpc('registrar_autorizacion', { p_nombre: f.nombre, p_email: f.email, p_documento: f.documento || null, p_finalidad: 'seleccion', p_version: POLITICA.version, p_origen: interno ? 'interno' : 'formulario_empleo' }) } catch { /* sin constancia */ }
     if (interno) registrar('Agregó hoja de vida', f.nombre); onListo()
   }
-  const Sec = ({ n, t, children }) => interno ? <><div className="cx-sec">{t}</div>{children}</> : <section className="hv-card"><h3><i>{n}</i>{t}</h3>{children}</section>
   return (
     <form onSubmit={enviar}>
-      <Sec n="1" t="Datos de contacto">
+      <SecHV interno={interno} n="1" t="Datos de contacto">
         <div className="frm">
           <label>Nombre completo *<input required autoComplete="name" value={f.nombre} onChange={set('nombre')} /></label><label>Documento de identidad<input inputMode="numeric" value={f.documento} onChange={set('documento')} /></label>
           <label>Correo electrónico *<input type="email" required autoComplete="email" value={f.email} onChange={set('email')} /></label><label>Teléfono o WhatsApp<input type="tel" autoComplete="tel" value={f.telefono} onChange={set('telefono')} /></label>
           <label className="et2">Ciudad de residencia<input autoComplete="address-level2" value={f.ciudad} onChange={set('ciudad')} /></label>
         </div>
-      </Sec>
-      <Sec n="2" t="Perfil profesional">
+      </SecHV>
+      <SecHV interno={interno} n="2" t="Perfil profesional">
         <div className="frm">
           <label>Profesión u oficio<input value={f.titulo} onChange={set('titulo')} placeholder="ej. Ingeniero catastral y geodesta" /></label><label>Nivel de estudios<select value={f.nivel} onChange={set('nivel')}>{NIVELES_HV.map(n => <option key={n}>{n}</option>)}</select></label>
           <label>Años de experiencia<input type="number" min="0" max="60" step="0.5" value={f.experiencia} onChange={set('experiencia')} /></label><label>Área de interés<select value={f.area} onChange={set('area')}>{AREAS_HV.map(n => <option key={n}>{n}</option>)}</select></label>
           <label className="et2">Aspiración salarial (opcional)<input value={f.aspiracion} onChange={set('aspiracion')} placeholder="ej. $3.500.000" /></label>
         </div>
-      </Sec>
-      <Sec n="3" t="Herramientas y disponibilidad">
+      </SecHV>
+      <SecHV interno={interno} n="3" t="Herramientas y disponibilidad">
         <p className="cx-hint" style={{ marginTop: 0 }}>Marca las que manejas.</p>
         <div className="hv-chips">{HERR_HV.map(h => { const on = f.herramientas.includes(h); return <button type="button" key={h} className={'hv-chip' + (on ? ' on' : '')} aria-pressed={on} onClick={() => setF(x => ({ ...x, herramientas: on ? x.herramientas.filter(y => y !== h) : [...x.herramientas, h] }))}>{on ? '✓ ' : ''}{h}</button> })}</div>
         <div className="frm" style={{ marginTop: 14 }}><label className="et2">Otras herramientas (separadas por coma)<input value={f.otras} onChange={set('otras')} /></label></div>
         <label className="cx-check"><input type="checkbox" checked={f.dron} onChange={e => setF({ ...f, dron: e.target.checked })} /><span><b>Tengo licencia o certificación de piloto de drones</b></span></label>
         <label className="cx-check"><input type="checkbox" checked={f.viaje} onChange={e => setF({ ...f, viaje: e.target.checked })} /><span><b>Tengo disponibilidad para viajar a campo</b></span></label>
-      </Sec>
-      <Sec n="4" t="Tu hoja de vida">
+      </SecHV>
+      <SecHV interno={interno} n="4" t="Tu hoja de vida">
         <label className={'cx-slot' + (file ? ' ok' : '')}><input type="file" accept=".pdf,.doc,.docx" onChange={e => setFile(e.target.files[0] || null)} />
           <span className={'cx-ft ' + (file ? claseExt(file.name) : 'doc')}>{file ? extArch(file.name) : '＋'}</span><div><b>{file ? file.name : 'Adjunta tu hoja de vida *'}</b><small>{file ? kb(file.size) : 'PDF, DOC o DOCX · máximo 5 MB'}</small></div><span className="cx-b">{file ? 'Cambiar' : 'Elegir archivo'}</span></label>
         <div className="frm" style={{ marginTop: 12 }}>
           <label className="et2">Enlace de LinkedIn o portafolio (opcional)<input value={f.enlace} onChange={set('enlace')} placeholder="https://" /></label>
           <label className="et2">Cuéntanos brevemente por qué quieres trabajar con nosotros (opcional)<textarea rows={3} value={f.mensaje} onChange={set('mensaje')} /></label>
         </div>
-      </Sec>
+      </SecHV>
       <input className="hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={f.hp} onChange={set('hp')} />
       {interno
         ? <><div className="cx-sec">Autorización de datos</div><label className="cx-check"><input type="checkbox" checked={f.acepta} onChange={e => setF({ ...f, acepta: e.target.checked })} /><span><b>Cuento con la autorización del titular *</b><small>La persona autorizó el tratamiento de sus datos (formato F1, correo o mensaje de aceptación) conforme a la política de tratamiento de datos. <LeerPolitica>Ver política</LeerPolitica></small></span></label></>
@@ -948,6 +949,7 @@ const ESTILO_HV = { nuevo: 'info', en_revision: 'wait', preseleccionado: 'teal',
 const EstadoHV = ({ e }) => <span className={'cx-st ' + (ESTILO_HV[e] ?? '')}>{EST_HV[e] || e}</span>
 const Estrellas = ({ n }) => n ? <span className="hv-stars" title={n + ' de 5'}>{'★'.repeat(n)}<i>{'★'.repeat(5 - n)}</i></span> : <span className="muted">—</span>
 
+const Dato = ({ t, v }) => v ? <div><small>{t}</small><b>{v}</b></div> : null
 function FichaCandidato({ c, admin, onClose, onChange, onAbrir }) {
   const [e, setE] = useState({ estado: c.estado, calificacion: c.calificacion || 0, notas: c.notas || '' }), [doc, setDoc] = useState(null), [prev, setPrev] = useState(false), [msg, setMsg] = useState(''), [aut, setAut] = useState(undefined)
   useEffect(() => { if (c.document_id) supabase.from('documents').select('*').eq('id', c.document_id).maybeSingle().then(({ data }) => setDoc(data)) }, [c.document_id])
@@ -966,7 +968,6 @@ function FichaCandidato({ c, admin, onClose, onChange, onAbrir }) {
     registrar('Eliminó candidato', c.nombre); onChange(); onClose()
   }
   const saludo = encodeURIComponent(`Hola ${c.nombre.split(' ')[0]}, te escribimos de Ecogis Geomatic S.A.S. sobre tu hoja de vida.`)
-  const Dato = ({ t, v }) => v ? <div><small>{t}</small><b>{v}</b></div> : null
   return (<>
     <Dlg ic="cv" titulo={c.nombre} sub={`${c.titulo || 'Sin profesión indicada'} · ${c.ciudad || 'Ciudad no indicada'} · recibida el ${fecha(c.created_at)}${c.postulaciones > 1 ? ` · se postuló ${c.postulaciones} veces` : ''}`} ancho={800} onClose={onClose}
       foot={<>{admin && <button className="cx-b" style={{ marginRight: 'auto', color: '#b3261e' }} onClick={borrar}>Eliminar definitivamente</button>}<button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn" onClick={guardar}>Guardar</button></>}>
@@ -2684,6 +2685,7 @@ function EmitirCert({ vincs, v0, sol, firmantes, onClose, onListo }) {
           <div className="frm">
             <label>{emp ? 'Cargo' : 'Rol o perfil'}<input value={f.cargo} onChange={set('cargo')} /></label>
             <label>Dedicación<select value={f.dedicacion} onChange={set('dedicacion')}>{DEDICACIONES.map(d => <option key={d}>{d}</option>)}</select></label>
+            <label className={emp ? '' : 'et2'}>Vinculación que dirá el certificado<select value={f.modalidad} onChange={set('modalidad')}><option value="">No mencionar el tipo de contrato</option>{[...new Set([...MODALIDADES_VINC[v.tipo_vinculacion], ...(f.modalidad ? [f.modalidad] : [])])].map(m => <option key={m} value={m}>{m}</option>)}</select></label>
             {!emp && <label>Número de contrato<input value={f.numero_contrato} onChange={set('numero_contrato')} /></label>}
             <label className={emp ? 'et2' : ''}>Dirigido a (opcional)<input value={f.destinatario} onChange={set('destinatario')} placeholder="Vacío = para los fines que estime pertinentes" /></label>
             {!emp && <label className="et2">Objeto del contrato (opcional)<textarea rows={2} value={f.objeto} onChange={set('objeto')} /></label>}
@@ -2846,6 +2848,7 @@ function ContratoDialog({ v, onClose }) {
   const set = k => e => setX({ ...x, [k]: e.target.value })
   const validar = () => {
     if (!Number(soloDigitos(x.valor))) { setMsg(`Escribe ${emp ? 'el salario' : 'los honorarios'} mensual.`); return false }
+    if (emp && sinContrato(v.modalidad)) { setMsg('Esta vinculación está registrada sin contrato de trabajo (cargo directivo). Si necesitas un contrato, cambia el tipo de contrato en la vinculación.'); return false }
     if (v.modalidad === 'a término fijo' && !v.fecha_fin) { setMsg('El contrato a término fijo necesita la fecha de terminación: edítala en la vinculación.'); return false }
     setMsg(''); return true
   }
